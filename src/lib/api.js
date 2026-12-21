@@ -99,6 +99,9 @@ export async function ping(base) {
 
 export const api = {
   login: (email, password, base) => request("POST", "/LoginResistarion/login", { body: { email, password }, base }),
+  sendOtp: (email) => request("POST", "/LoginResistarion/send-otp", { body: { email } }),
+  verifyOtp: (email, otp) => request("POST", "/LoginResistarion/verify-otp", { body: { email, otp } }),
+  forgotPassword: (email) => request("POST", "/LoginResistarion/forgot-password", { body: { email } }),
   menus: () => get("/Menu/get-menus"),
   me: () => get("/Ess/me"),
   dashboard: () => get("/Ess/dashboard"),

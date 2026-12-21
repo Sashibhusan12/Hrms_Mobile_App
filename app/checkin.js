@@ -33,7 +33,7 @@ export default function CheckIn() {
     setBusy("location");
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.status !== "granted") throw new Error("Location permission is off. Allow location for HR Elite in the phone's settings, then try again.");
+      if (perm.status !== "granted") throw new Error("Location permission is off. Allow location for Staffique in the phone's settings, then try again.");
       if (!(await Location.hasServicesEnabledAsync())) throw new Error("Location (GPS) is off. Turn it on and try again.");
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
       setPosition({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy });
@@ -92,7 +92,7 @@ export default function CheckIn() {
     return (
       <Screen>
         <Card title="Camera permission">
-          <Text style={[s.muted, { marginBottom: 14 }]}>HR Elite needs the front camera to check your face. The photo is sent only to your company's HRMS.</Text>
+          <Text style={[s.muted, { marginBottom: 14 }]}>Staffique needs the front camera to check your face. The photo is sent only to your company's HRMS.</Text>
           {permission.canAskAgain ? <Button title="Allow camera" onPress={requestPermission} /> : <Button title="Open settings" onPress={() => Linking.openSettings()} />}
         </Card>
       </Screen>

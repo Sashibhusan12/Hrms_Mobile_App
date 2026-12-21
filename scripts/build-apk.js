@@ -1,4 +1,4 @@
-// Builds the release APK and copies it to HR-Elite.apk in the project folder.
+// Builds the release APK and copies it to Staffique.apk in the project folder.
 // Run "npm run prebuild" first so the android folder exists.
 const { spawnSync } = require("child_process");
 const fs = require("fs");
@@ -31,5 +31,5 @@ const run = spawnSync(gradlew, args, { cwd: android, env, stdio: "inherit", shel
 if (run.status !== 0) process.exit(run.status || 1);
 
 const apk = path.join(android, "app", "build", "outputs", "apk", "release", "app-release.apk");
-fs.copyFileSync(apk, path.join(root, "HR-Elite.apk"));
-console.log("APK ready:", path.join(root, "HR-Elite.apk"));
+fs.copyFileSync(apk, path.join(root, "Staffique.apk"));
+console.log("APK ready:", path.join(root, "Staffique.apk"));

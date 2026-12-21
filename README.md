@@ -1,4 +1,4 @@
-# HR Elite mobile app (Android)
+# Staffique mobile app (Android)
 
 The app for Employees and Managers. It uses the same HRMS API as the website.
 
@@ -39,7 +39,7 @@ npm run apk
 ```
 
 `npm run apk` sets Java, the Android SDK and Gradle's folder for you (see `scripts/build-apk.js`).
-The APK is copied to `HR-Elite.apk` in this folder.
+The APK is copied to `Staffique.apk` in this folder.
 
 If the build stops with "Filename longer than 260 characters", the folder path is too long for Windows.
 Copy this folder to a short path (for example `D:\hrapp`) and build there.

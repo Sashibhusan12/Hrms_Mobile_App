@@ -50,8 +50,8 @@ export function SessionProvider({ children }) {
     })();
   }, [clear]);
 
-  const signIn = useCallback(async (email, password) => {
-    const data = await api.login(email.trim(), password);
+  /** Saves a successful sign-in (password or one-time code), the same way for both. */
+  const keep = useCallback(async (data, email) => {
     const role = Number(data.role);
     const next = { name: data.username, email: data.email || email.trim(), role, tenantId: data.tenantId, userId: data.userId };
     setToken(data.token);
@@ -61,6 +61,9 @@ export function SessionProvider({ children }) {
     setNotice("");
     setUser(next);
   }, []);
+
+  const signIn = useCallback(async (email, password) => keep(await api.login(email.trim(), password), email), [keep]);
+  const signInWithCode = useCallback(async (email, code) => keep(await api.verifyOtp(email.trim(), code), email), [keep]);
 
   const saveServer = useCallback(async (url) => {
     const clean = cleanServer(url);
@@ -92,8 +95,8 @@ export function SessionProvider({ children }) {
   const websiteUrl = website || defaultWebsite(server);
   const can = useCallback((path) => menus.allowed.has((path || "").toLowerCase()), [menus.allowed]);
 
-  const value = useMemo(() => ({ ready, user, token, server, website: websiteUrl, websiteSaved: website, notice, menus, can, loadMenus, signIn, signOut: () => clear(""), saveServer, saveWebsite }),
-    [ready, user, token, server, websiteUrl, website, notice, menus, can, loadMenus, signIn, clear, saveServer, saveWebsite]);
+  const value = useMemo(() => ({ ready, user, token, server, website: websiteUrl, websiteSaved: website, notice, menus, can, loadMenus, signIn, signInWithCode, signOut: () => clear(""), saveServer, saveWebsite }),
+    [ready, user, token, server, websiteUrl, website, notice, menus, can, loadMenus, signIn, signInWithCode, clear, saveServer, saveWebsite]);
   return <Session.Provider value={value}>{children}</Session.Provider>;
 }
 

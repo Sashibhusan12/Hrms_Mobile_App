@@ -102,6 +102,50 @@ const NATIVE = {
   "/app/chat": "/chat",
   "/app/meetings": "/meetings",
   "/app/ai-tools": "/ai-tools",
+  "/app/payroll/structures": "/payroll/structures",
+  "/app/payroll/runs": "/payroll/runs",
+  "/app/reports": "/reports",
+  "/app/reports/employees": "/reports/employees",
+  "/app/reports/attendance": "/reports/attendance",
+  "/app/reports/leave": "/reports/leave",
+  "/app/reports/payroll": "/reports/payroll",
+  "/app/attendance/register": "/hr/attendance-register",
+  "/app/attendance/security": "/hr/attendance-security",
+  "/app/leave/balances": "/hr/leave-balances",
+  "/app/leave/encashment": "/hr/leave-encashment",
+  "/app/settings/mail-server": "/settings/mail-server",
+  "/app/settings/email-templates": "/settings/email-templates",
+  "/app/settings/email-log": "/settings/email-log",
+  "/app/settings/communication": "/settings/communication",
+  "/app/settings/sms": "/settings/sms",
+  "/app/subscription": "/subscription",
+  "/app/superadmin/audit-logs": "/logs/audit",
+  "/app/superadmin/error-logs": "/logs/errors",
+  "/app/companyprofile": "/setup/company",
+  "/app/branchmanagement": "/setup/branches",
+  "/app/departmentmanagement": "/setup/departments",
+  "/app/designationmanagement": "/setup/designations",
+  "/app/employeecategories": "/setup/employee-categories",
+  "/app/employmenttypes": "/setup/employment-types",
+  "/app/shiftmanagement": "/setup/shifts",
+  "/app/holidaycalendar": "/setup/holidays",
+  "/app/leavetypes": "/setup/leave-types",
+  "/app/attendancerules": "/setup/attendance-rules",
+  "/app/salarycomponents": "/setup/salary-components",
+  "/app/superadmin/user": "/users",
+  "/app/superadmin/tenants": "/platform/tenants",
+  "/app/superadmin/tenants/create": "/platform/tenants",
+  "/app/plans": "/platform/plans",
+  "/app/superadmin/plans/create": "/platform/plans?new=1",
+  "/app/superadmin/subscriptions": "/platform/subscriptions",
+  "/app/superadmin/roles": "/platform/roles",
+  "/app/superadmin/menu-permissions": "/platform/permissions",
+  "/app/superadmin/payment-settings": "/platform/payment-settings",
+  "/app/superadmin/ai-settings": "/platform/ai-settings",
+  "/app/superadmin/email-settings": "/platform/email-settings",
+  "/app/superadmin/sms-settings": "/platform/sms-settings",
+  "/app/profile": "/platform/profile",
+  "/app/settings": "/platform/settings",
 };
 
 /** Screens added later register here (see registerNative). */
@@ -111,8 +155,14 @@ export function nativeRoute(path) {
   if (!path) return null;
   const p = path.split("?")[0].replace(/\/+$/, "").toLowerCase();
   if (NATIVE[p]) return NATIVE[p];
-  const slip = p.match(/^\/app\/payroll\/payslips\/(\d+)$/);
+  const slip = p.match(/^\/app\/payroll\/payslips\/([0-9a-f-]+)$/i);
   if (slip) return `/payslip/${slip[1]}`;
+  const run = p.match(/^\/app\/payroll\/runs\/([0-9a-f-]+)$/i);
+  if (run) return `/payroll/runs/${run[1]}`;
+  const exit = p.match(/^\/app\/employees\/([0-9a-f-]+)\/exit$/);
+  if (exit) return `/employee/exit?employeeId=${exit[1]}`;
+  const letter = p.match(/^\/app\/letters\/([0-9a-f-]+)$/);
+  if (letter) return `/employee/letter?letterId=${letter[1]}`;
   return null;
 }
 

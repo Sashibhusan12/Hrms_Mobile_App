@@ -1,5 +1,5 @@
 import React from "react";
-import { Text, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,7 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, ApiError, get } from "../../src/lib/api";
 import { useSession } from "../../src/lib/session";
 import { openPath } from "../../src/lib/menus";
-import { formatDate, formatRange, money, monthName, plural, STATUS } from "../../src/lib/format";
+import { formatDate, formatRange, fromIso, money, monthName, plural, STATUS } from "../../src/lib/format";
 import TodayCard from "../../src/components/TodayCard";
 import { Badge, C, Card, Empty, ErrorBox, GRADIENT, Loading, Screen, s, useLoad, Tap } from "../../src/components/ui";
 
@@ -26,9 +26,9 @@ function Hero({ hello, first, line, unread }) {
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           <View style={{ width: 34, height: 34, borderRadius: 10, borderWidth: 1.5, borderColor: C.gold, alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-            <Text style={{ color: C.gold, fontWeight: "800", fontSize: 13 }}>HR</Text>
+            <Image source={require("../../assets/mark.png")} style={{ width: 24, height: 24 }} resizeMode="contain" />
           </View>
-          <Text style={{ color: "#d8e8e1", fontWeight: "700", letterSpacing: 1.2, fontSize: 13 }}>HR ELITE</Text>
+          <Text style={{ color: "#d8e8e1", fontWeight: "700", letterSpacing: 1.2, fontSize: 13 }}>STAFFIQUE</Text>
         </View>
         <Bell count={unread} />
       </View>
@@ -81,32 +81,174 @@ function Link({ path, title, label = "See all" }) {
   return <Tap onPress={() => openPath(path, title)}><Text style={{ color: C.accent, fontWeight: "700" }}>{label}</Text></Tap>;
 }
 
-/** The person's own day: check in, leave left, recent requests. Needs a login linked to an employee. */
-function MyDay({ ess }) {
+/** Round shortcuts at the top of the employee's day. Only the pages this role may open are shown. */
+const ACTIONS = [
+  { icon: "airplane-outline", label: "Apply leave", path: "/app/ess/leave", go: () => router.push("/apply-leave"), color: "#1d5fa8", bg: "#e6eefa" },
+  { icon: "calendar-outline", label: "Attendance", path: "/app/ess/attendance", color: "#17805f", bg: "#e2f3ea" },
+  { icon: "wallet-outline", label: "Payslips", path: "/app/ess/payslips", color: "#8a6a28", bg: "#f6eedd" },
+  { icon: "people-outline", label: "My team", path: "/app/ess/approvals", color: "#6941c6", bg: "#efeafc" },
+  { icon: "chatbubbles-outline", label: "Chat", path: "/app/chat", color: "#0e7490", bg: "#e0f4f8" },
+  { icon: "videocam-outline", label: "Meetings", path: "/app/meetings", color: "#b54708", bg: "#fdf1dc" },
+  { icon: "sparkles-outline", label: "Assistant", path: "/app/assistant", color: "#0b2e26", bg: "#e2f0ea" },
+  { icon: "megaphone-outline", label: "News", path: "/app/announcements", color: "#b42318", bg: "#fdecea" },
+];
+
+function QuickActions({ isManager }) {
+  const { can } = useSession();
+  const list = ACTIONS.filter((a) => can(a.path) && (a.path !== "/app/ess/approvals" || isManager)).slice(0, 8);
+  if (!list.length) return null;
+  return (
+    <View style={hs.actions}>
+      {list.map((a) => (
+        <Tap key={a.label} onPress={a.go || (() => openPath(a.path, a.label))} scale={0.92} style={hs.action} accessibilityRole="button" accessibilityLabel={a.label}>
+          <View style={[hs.actionIcon, { backgroundColor: a.bg }]}><Ionicons name={a.icon} size={22} color={a.color} /></View>
+          <Text style={hs.actionText} numberOfLines={1}>{a.label}</Text>
+        </Tap>
+      ))}
+    </View>
+  );
+}
+
+/** This month at a glance: a stacked bar of present, late, leave and absent days. */
+function MonthGlance({ month }) {
+  const sum = month?.summary;
+  if (!sum) return null;
+  const parts = [
+    ["Present", Number(sum.present || 0), C.accent],
+    ["Late", Number(sum.late || 0) + Number(sum.halfDay || 0), "#d99a1e"],
+    ["Leave", Number(sum.leave || 0), C.blue],
+    ["Absent", Number(sum.absent || 0), C.red],
+  ];
+  const total = parts.reduce((n, p) => n + p[1], 0);
+  const worked = parts[0][1] + parts[1][1];
+  const rate = total ? Math.round((worked / total) * 100) : 0;
+  const now = new Date();
+  return (
+    <Card title={`${monthName(now.getFullYear(), now.getMonth() + 1)} so far`} right={<Link path="/app/ess/attendance" title="My attendance" label="Details" />}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", marginBottom: 10 }}>
+        <Text style={{ fontSize: 34, fontWeight: "800", color: C.ink, letterSpacing: -0.5 }}>{rate}%</Text>
+        <Text style={[s.muted, { marginLeft: 8, marginBottom: 6 }]}>{total ? `at work on ${plural(worked, "day")} of ${total}` : "nothing recorded yet"}</Text>
+      </View>
+      <View style={hs.bar}>
+        {total === 0 ? <View style={{ flex: 1, backgroundColor: C.line }} /> : parts.filter((p) => p[1] > 0).map((p) => (
+          <View key={p[0]} style={{ flex: p[1], backgroundColor: p[2] }} />
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 10 }}>
+        {parts.map((p) => (
+          <View key={p[0]} style={{ flexDirection: "row", alignItems: "center", marginRight: 14, marginTop: 4 }}>
+            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: p[2], marginRight: 6 }} />
+            <Text style={{ color: C.ink, fontSize: 13.5 }}><Text style={{ fontWeight: "800" }}>{p[1]}</Text> {p[0].toLowerCase()}</Text>
+          </View>
+        ))}
+      </View>
+      {Number(sum.lopDays) > 0 && <Text style={[s.muted, { marginTop: 8, color: C.red }]}>{plural(sum.lopDays, "unpaid day")} this month.</Text>}
+    </Card>
+  );
+}
+
+/** Each leave type as a meter: how much is left out of what was given. */
+function LeaveMeters({ ess }) {
+  const list = ess.balances || [];
+  return (
+    <Card title="Leave left" right={<Link path="/app/ess/leave" title="My leave" />}>
+      {list.length === 0 ? <Empty text="No leave allocated yet." /> : list.map((b, i) => {
+        const given = Number(b.allocated || 0) + Number(b.carriedForward || 0);
+        const left = Number(b.available || 0);
+        const pct = given > 0 ? Math.max(0, Math.min(1, left / given)) : 0;
+        return (
+          <View key={b.leaveBalanceId || b.leaveTypeId || i} style={{ marginTop: i ? 12 : 0 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
+              <Text style={[s.body, { fontWeight: "600", flex: 1 }]} numberOfLines={1}>{b.leaveTypeName}</Text>
+              <Text style={{ color: C.ink, fontWeight: "800" }}>{left}<Text style={s.muted}>{given ? ` of ${given}` : ""}</Text></Text>
+            </View>
+            <View style={hs.meter}><View style={[hs.meterFill, { width: `${pct * 100}%`, backgroundColor: pct < 0.25 ? "#d99a1e" : C.accent }]} /></View>
+          </View>
+        );
+      })}
+      {ess.pendingRequests > 0 && (
+        <View style={hs.note}><Ionicons name="time-outline" size={16} color={C.amber} /><Text style={[s.body, { marginLeft: 6, color: C.amber, flex: 1 }]}>{plural(ess.pendingRequests, "request")} waiting for approval</Text></View>
+      )}
+    </Card>
+  );
+}
+
+/** The latest payslip as a dark card with the net pay. */
+function LastPayslip({ p }) {
+  const { can } = useSession();
+  if (!p) return null;
+  const open = can("/app/ess/payslips");
+  return (
+    <Tap disabled={!open} onPress={() => router.push(`/payslip/${p.payslipId}`)} style={{ marginBottom: 14 }} accessibilityRole="button">
+      <LinearGradient colors={["#0b2e26", "#145040"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={hs.pay}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <Text style={{ color: "#a9c7bb", fontSize: 13.5 }}>Last payslip, {monthName(p.year, p.month)}</Text>
+          <Ionicons name="wallet" size={20} color={C.gold} />
+        </View>
+        <Text style={{ color: "#fff", fontSize: 30, fontWeight: "800", marginTop: 6, letterSpacing: -0.5 }}>{money(p.net)}</Text>
+        <Text style={{ color: "#cfe3db", fontSize: 13.5, marginTop: 2 }}>Net pay. Gross {money(p.gross)}, deductions {money(p.totalDeductions)}</Text>
+        {open && <Text style={{ color: C.gold, fontWeight: "700", marginTop: 10 }}>Open payslip</Text>}
+      </LinearGradient>
+    </Tap>
+  );
+}
+
+/** Holidays coming up, as date cards you can scroll sideways. */
+function Holidays({ list }) {
+  if (!list?.length) return null;
+  const M = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
   return (
     <>
-      <TodayCard today={ess.today} />
-      <Card title="Leave left" right={<Link path="/app/ess/leave" title="My leave" />}>
-        {(ess.balances || []).length === 0 ? <Empty text="No leave allocated yet." /> : (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            {ess.balances.map((b) => (
-              <View key={b.leaveBalanceId || b.leaveTypeId} style={{ width: "47%", backgroundColor: C.bg, borderRadius: 10, padding: 10 }}>
-                <Text style={{ fontSize: 22, fontWeight: "700", color: C.ink }}>{Number(b.available)}</Text>
-                <Text style={s.muted} numberOfLines={1}>{b.leaveTypeName}</Text>
+      <Heading>Holidays coming up</Heading>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, marginBottom: 14 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
+        {list.map((h, i) => {
+          const d = fromIso(h.holidayDate);
+          return (
+            <View key={i} style={hs.holiday}>
+              <View style={hs.holidayDate}>
+                <Text style={{ color: "#8a6a28", fontSize: 11, fontWeight: "800" }}>{M[d.getMonth()]}</Text>
+                <Text style={{ color: C.ink, fontSize: 20, fontWeight: "800", marginTop: -2 }}>{d.getDate()}</Text>
               </View>
-            ))}
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={[s.body, { fontWeight: "700" }]} numberOfLines={2}>{h.holidayName}</Text>
+                <Text style={s.muted}>{d.toLocaleDateString("en-IN", { weekday: "long" })}</Text>
+              </View>
+            </View>
+          );
+        })}
+      </ScrollView>
+    </>
+  );
+}
+
+/** The person's own day: shortcuts, check in, the month, leave, pay, holidays and recent requests. */
+function MyDay({ ess, month }) {
+  const { can } = useSession();
+  return (
+    <>
+      <QuickActions isManager={ess.isManager} />
+      {ess.teamPending > 0 && can("/app/ess/approvals") && (
+        <Tap onPress={() => openPath("/app/ess/approvals", "My team")} style={hs.banner} accessibilityRole="button">
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <View style={hs.bannerIcon}><Ionicons name="checkmark-done" size={18} color="#fff" /></View>
+            <Text style={[s.body, { flex: 1, marginLeft: 10, fontWeight: "700", color: C.amber }]}>{plural(ess.teamPending, "leave request")} waiting for you</Text>
+            <Ionicons name="chevron-forward" size={18} color={C.amber} />
           </View>
-        )}
-        {ess.pendingRequests > 0 && <Text style={[s.muted, { marginTop: 10 }]}>{plural(ess.pendingRequests, "request")} waiting for approval.</Text>}
-      </Card>
+        </Tap>
+      )}
+      <TodayCard today={ess.today} />
+      <MonthGlance month={month} />
+      <LastPayslip p={ess.lastPayslip} />
+      <LeaveMeters ess={ess} />
+      <Holidays list={ess.upcomingHolidays} />
       {(ess.recentRequests || []).length > 0 && (
-        <Card title="Recent leave requests">
-          {ess.recentRequests.slice(0, 3).map((r) => {
+        <Card title="Recent leave requests" right={<Link path="/app/ess/leave" title="My leave" />}>
+          {ess.recentRequests.slice(0, 3).map((r, i) => {
             const [label, tone] = STATUS[r.status] || [r.status, "gray"];
             return (
-              <View key={r.leaveRequestId} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 8 }}>
+              <View key={r.leaveRequestId} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
                 <View style={{ flex: 1, paddingRight: 10 }}>
-                  <Text style={s.body}>{r.leaveTypeName}</Text>
+                  <Text style={[s.body, { fontWeight: "600" }]}>{r.leaveTypeName}</Text>
                   <Text style={s.muted}>{formatRange(r.fromDate, r.toDate)}</Text>
                 </View>
                 <Badge label={label} tone={tone} />
@@ -118,6 +260,22 @@ function MyDay({ ess }) {
     </>
   );
 }
+
+const hs = StyleSheet.create({
+  actions: { flexDirection: "row", flexWrap: "wrap", backgroundColor: C.card, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 4, marginBottom: 14, elevation: 4, shadowColor: "#0b2e26", shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+  action: { width: "25%", alignItems: "center", paddingVertical: 6 },
+  actionIcon: { width: 50, height: 50, borderRadius: 16, alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  actionText: { fontSize: 12.5, fontWeight: "600", color: C.ink },
+  banner: { backgroundColor: C.amberSoft, borderRadius: 16, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: "#f3d9a8" },
+  bannerIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: "#d99a1e", alignItems: "center", justifyContent: "center" },
+  bar: { flexDirection: "row", height: 12, borderRadius: 6, overflow: "hidden", gap: 2, backgroundColor: C.card },
+  meter: { height: 8, borderRadius: 4, backgroundColor: C.graySoft, overflow: "hidden" },
+  meterFill: { height: 8, borderRadius: 4 },
+  note: { flexDirection: "row", alignItems: "center", marginTop: 12, backgroundColor: C.amberSoft, borderRadius: 10, padding: 8 },
+  pay: { borderRadius: 20, padding: 18 },
+  holiday: { width: 210, flexDirection: "row", alignItems: "center", backgroundColor: C.card, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: C.line },
+  holidayDate: { width: 48, height: 52, borderRadius: 12, backgroundColor: C.goldSoft, alignItems: "center", justifyContent: "center" },
+});
 
 function TeamSummary({ team }) {
   const list = team.team || [];
@@ -222,6 +380,9 @@ function PlatformSummary({ dash, tenants }) {
 /** The employee dashboard, or null when this login is not linked to an employee. */
 const essOrNull = () => api.dashboard().catch((e) => { if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null; throw e; });
 
+/** This month's attendance for the bar on Home; missing data only hides the bar. */
+const thisMonth = () => { const d = new Date(); return api.month(d.getFullYear(), d.getMonth() + 1).catch(() => null); };
+
 export default function Home() {
   const { user } = useSession();
   const role = Number(user?.role);
@@ -232,11 +393,11 @@ export default function Home() {
       return { dash, tenants, unread: await unread };
     }
     if (role === 2 || role === 3) {
-      const [hr, ess] = await Promise.all([get("/HrDashboard/summary"), essOrNull()]);
-      return { hr, ess, unread: await unread };
+      const [hr, ess, month] = await Promise.all([get("/HrDashboard/summary"), essOrNull(), thisMonth()]);
+      return { hr, ess, month, unread: await unread };
     }
-    const [ess, team] = await Promise.all([api.dashboard(), role === 5 ? api.team().catch(() => null) : null]);
-    return { ess, team, unread: await unread };
+    const [ess, team, month] = await Promise.all([api.dashboard(), role === 5 ? api.team().catch(() => null) : null, thisMonth()]);
+    return { ess, team, month, unread: await unread };
   }, [role]);
 
 
@@ -257,12 +418,12 @@ export default function Home() {
       {data && company && (
         <>
           <CompanySummary hr={data.hr} />
-          {data.ess && <><Heading>My day</Heading><MyDay ess={data.ess} /></>}
+          {data.ess && <><Heading>My day</Heading><MyDay ess={data.ess} month={data.month} /></>}
         </>
       )}
       {data && role !== 1 && !company && (
         <>
-          <MyDay ess={data.ess} />
+          <MyDay ess={data.ess} month={data.month} />
           {data.team && <TeamSummary team={data.team} />}
         </>
       )}

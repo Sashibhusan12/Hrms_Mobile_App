@@ -12,7 +12,7 @@ function TabIcon({ name, focused, color }) {
   useEffect(() => { Animated.spring(a, { toValue: focused ? 1 : 0, useNativeDriver: true, speed: 18, bounciness: 8 }).start(); }, [a, focused]);
   return (
     <View style={{ width: 56, height: 30, alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={{ position: "absolute", width: 56, height: 30, borderRadius: 15, backgroundColor: C.accentSoft, opacity: a, transform: [{ scaleX: a.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }] }} />
+      <Animated.View style={{ position: "absolute", width: 56, height: 30, borderRadius: 15, backgroundColor: C.goldSoft, opacity: a, transform: [{ scaleX: a.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }] }} />
       <Ionicons name={focused ? name : `${name}-outline`} size={22} color={color} />
     </View>
   );
@@ -33,7 +33,7 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 11.5, fontWeight: "700", marginTop: 2 },
         tabBarStyle: {
           height: 62 + insets.bottom, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 8),
-          borderTopWidth: 0, backgroundColor: "#fff", elevation: 16, shadowColor: "#0b2e26", shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: -2 },
+          borderTopWidth: 0, backgroundColor: C.card, elevation: 16, shadowColor: "#0b2e26", shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: -2 },
         },
         sceneStyle: { backgroundColor: C.bg },
         animation: "shift",

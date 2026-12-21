@@ -42,7 +42,7 @@ export default function More() {
         <Item icon="server" label="Server address" hint={website && website !== server ? `${server}\nWebsite: ${website}` : server} onPress={() => router.push("/server")} />
         <Item icon="log-out" label="Sign out" danger onPress={out} />
       </Card>
-      <Text style={[s.muted, { textAlign: "center" }]}>HR Elite {Constants.expoConfig?.version || ""}</Text>
+      <Text style={[s.muted, { textAlign: "center" }]}>Staffique {Constants.expoConfig?.version || ""}</Text>
     </Screen>
   );
 }

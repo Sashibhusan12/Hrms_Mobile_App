@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, Linking, Text, View } from "react-native";
+import { Alert, BackHandler, Linking, Text, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -8,7 +8,7 @@ import * as Sharing from "expo-sharing";
 import { File, Paths } from "expo-file-system";
 import { useSession } from "../src/lib/session";
 import { nativeRoute } from "../src/lib/menus";
-import { Button, C, Card, s, Tap } from "../src/components/ui";
+import { BrandLoader, Button, C, Card, s, Tap } from "../src/components/ui";
 
 /**
  * Shows one page of the HRMS website inside the app, already signed in.
@@ -197,8 +197,8 @@ export default function WebPage() {
         style={{ flex: 1, backgroundColor: C.bg }}
       />
       {state.loading && !state.error && (
-        <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, alignItems: "center", paddingTop: 24 }}>
-          <ActivityIndicator color={C.accent} />
+        <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, alignItems: "center", paddingTop: 60, bottom: 0, backgroundColor: "rgba(243,246,244,0.85)" }}>
+          <BrandLoader size={44} label="Opening the page..." />
         </View>
       )}
       {!!state.error && (

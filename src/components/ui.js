@@ -1,5 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import * as Haptics from "expo-haptics";
 
@@ -8,14 +8,18 @@ import * as Haptics from "expo-haptics";
  * Every button and row reacts to a touch: it sinks slightly, springs back and gives a light tap.
  */
 export const C = {
-  bg: "#f2f5f3", card: "#ffffff", ink: "#0e1f1a", ink2: "#5b6b66", line: "#e2e9e5",
-  brand: "#0b2e26", brand2: "#145040", accent: "#17805f", accentSoft: "#e2f0ea",
-  gold: "#c9a45c", goldSoft: "#f6eedd",
-  red: "#b42318", redSoft: "#fdecea", amber: "#a15c07", amberSoft: "#fdf1dc", blue: "#1d5fa8", blueSoft: "#e6eefa", gray: "#5f6b67", graySoft: "#edf0ef", greenSoft: "#e2f3ea",
+  // Easy on the eyes: a soft sage-ivory page, off-white cards, deep green-grey text instead of black,
+  // and calm status colours. Every text colour still keeps strong contrast (4.5:1 or more) for reading.
+  bg: "#f3f5f0", card: "#fdfdfb", ink: "#1f2d29", ink2: "#5d6c67", line: "#e3e8e2",
+  brand: "#0b2e26", brand2: "#145040", accent: "#1d7356", accentSoft: "#e4eee8",
+  gold: "#d4b06a", goldSoft: "#f7efdc", goldDeep: "#a27d34", goldLight: "#f6e2ae",
+  red: "#b04a3c", redSoft: "#f9ece8", amber: "#94600f", amberSoft: "#faf1df", blue: "#2f6496", blueSoft: "#e8eff6", gray: "#5f6b67", graySoft: "#edf0ec", greenSoft: "#e4f1e9",
 };
-export const GRADIENT = ["#0b2e26", "#145040", "#1a6a50"];
+/** The same greens and golds as the Staffique logo. */
+export const GRADIENT = ["#0b2e26", "#145040", "#1d7356"];
+export const GOLD = ["#f6e2ae", "#d4b06a", "#a27d34"];
 
-const TONES = { green: [C.greenSoft, C.accent], amber: [C.amberSoft, C.amber], red: [C.redSoft, C.red], blue: [C.blueSoft, C.blue], gray: [C.graySoft, C.gray], gold: [C.goldSoft, "#8a6a28"] };
+const TONES = { green: [C.greenSoft, C.accent], amber: [C.amberSoft, C.amber], red: [C.redSoft, C.red], blue: [C.blueSoft, C.blue], gray: [C.graySoft, C.gray], gold: [C.goldSoft, C.goldDeep] };
 
 export const tap = () => { Haptics.selectionAsync().catch(() => {}); };
 
@@ -130,7 +134,7 @@ export const SwitchRow = ({ label, value, onValueChange }) => (
 );
 
 /** Soft pulsing placeholder blocks while a screen loads. */
-function Pulse({ style }) {
+export function Pulse({ style }) {
   const a = useRef(new Animated.Value(0.45)).current;
   useEffect(() => {
     const loop = Animated.loop(Animated.sequence([
@@ -143,17 +147,42 @@ function Pulse({ style }) {
   return <Animated.View style={[{ backgroundColor: "#e1eae6", borderRadius: 8, opacity: a }, style]} />;
 }
 
-export const Loading = ({ label, rows = 3 }) => (
-  <View accessibilityLabel={label || "Loading"} accessibilityRole="progressbar">
-    {Array.from({ length: rows }).map((_, i) => (
-      <View key={i} style={s.card}>
-        <Pulse style={{ height: 16, width: "55%", marginBottom: 12 }} />
-        <Pulse style={{ height: 12, width: "90%", marginBottom: 8 }} />
-        <Pulse style={{ height: 12, width: "70%" }} />
+const MARK = require("../../assets/mark.png");
+
+/**
+ * The Staffique loader: the gold S from the logo breathes in the middle while a gold arc
+ * turns around it, like the ring on the app icon. `dark` is for the green start screen.
+ */
+export function BrandLoader({ size = 64, label, dark = false, style }) {
+  const spin = useRef(new Animated.Value(0)).current;
+  const breathe = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const a = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: true }));
+    const b = Animated.loop(Animated.sequence([
+      Animated.timing(breathe, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(breathe, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]));
+    a.start(); b.start();
+    return () => { a.stop(); b.stop(); };
+  }, [spin, breathe]);
+  const ring = size + 26;
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+  const scale = breathe.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.04] });
+  return (
+    <View style={[{ alignItems: "center", justifyContent: "center" }, style]} accessibilityRole="progressbar" accessibilityLabel={label || "Loading"}>
+      <View style={{ width: ring, height: ring, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ position: "absolute", width: ring, height: ring, borderRadius: ring / 2, borderWidth: 3, borderColor: dark ? "rgba(212,176,106,0.18)" : C.goldSoft }} />
+        <Animated.View style={{ position: "absolute", width: ring, height: ring, borderRadius: ring / 2, borderWidth: 3, borderColor: "transparent", borderTopColor: C.gold, borderRightColor: C.goldDeep, transform: [{ rotate }] }} />
+        <Animated.View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: dark ? "rgba(255,255,255,0.06)" : C.brand, alignItems: "center", justifyContent: "center", transform: [{ scale }] }}>
+          <Image source={MARK} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" />
+        </Animated.View>
       </View>
-    ))}
-  </View>
-);
+      {!!label && <Text style={{ marginTop: 14, color: dark ? "#cfe3db" : C.ink2, fontSize: 14, fontWeight: "600" }}>{label}</Text>}
+    </View>
+  );
+}
+
+export const Loading = ({ label = "Loading..." }) => <BrandLoader label={label} style={{ paddingVertical: 48 }} />;
 
 export const ErrorBox = ({ message, onRetry }) => (
   <View style={s.errorBox} accessibilityRole="alert">

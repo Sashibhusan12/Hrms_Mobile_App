@@ -38,6 +38,58 @@ export default function RootLayout() {
         <Stack.Screen name="meetings/[id]" options={{ title: "Meeting" }} />
         <Stack.Screen name="meetings/new" options={{ title: "New meeting" }} />
         <Stack.Screen name="ai-tools" options={{ title: "AI Tools" }} />
+        <Stack.Screen name="payroll/structures" options={{ title: "Salary structures" }} />
+        <Stack.Screen name="payroll/runs/index" options={{ title: "Payroll runs" }} />
+        <Stack.Screen name="payroll/runs/[id]" options={{ title: "Payroll run" }} />
+        <Stack.Screen name="reports/index" options={{ title: "Reports" }} />
+        <Stack.Screen name="reports/employees" options={{ title: "Employee report" }} />
+        <Stack.Screen name="reports/attendance" options={{ title: "Attendance report" }} />
+        <Stack.Screen name="reports/leave" options={{ title: "Leave report" }} />
+        <Stack.Screen name="reports/payroll" options={{ title: "Payroll register" }} />
+        <Stack.Screen name="hr/attendance-register" options={{ title: "Attendance register" }} />
+        <Stack.Screen name="hr/attendance-security" options={{ title: "Face & location" }} />
+        <Stack.Screen name="hr/face-enroll" options={{ title: "Enrol face" }} />
+        <Stack.Screen name="hr/leave-balances" options={{ title: "Leave balances" }} />
+        <Stack.Screen name="hr/leave-encashment" options={{ title: "Leave encashment" }} />
+        <Stack.Screen name="settings/mail-server" options={{ title: "Mail server" }} />
+        <Stack.Screen name="settings/email-templates" options={{ title: "Email templates" }} />
+        <Stack.Screen name="settings/email-template" options={{ title: "Email template" }} />
+        <Stack.Screen name="settings/email-log" options={{ title: "Email log" }} />
+        <Stack.Screen name="settings/communication" options={{ title: "Meetings & chat" }} />
+        <Stack.Screen name="settings/sms" options={{ title: "SMS settings" }} />
+        <Stack.Screen name="settings/platform-email" options={{ title: "Platform email" }} />
+        <Stack.Screen name="settings/platform-sms" options={{ title: "Platform SMS" }} />
+        <Stack.Screen name="settings/ai-policies" options={{ title: "Company policies" }} />
+        <Stack.Screen name="subscription/index" options={{ title: "Subscription" }} />
+        <Stack.Screen name="logs/audit" options={{ title: "Audit log" }} />
+        <Stack.Screen name="logs/errors" options={{ title: "Error log" }} />
+        <Stack.Screen name="setup/company" options={{ title: "Company profile" }} />
+        <Stack.Screen name="setup/branches" options={{ title: "Branches" }} />
+        <Stack.Screen name="setup/departments" options={{ title: "Departments" }} />
+        <Stack.Screen name="setup/designations" options={{ title: "Designations" }} />
+        <Stack.Screen name="setup/employee-categories" options={{ title: "Employee categories" }} />
+        <Stack.Screen name="setup/employment-types" options={{ title: "Employment types" }} />
+        <Stack.Screen name="setup/shifts" options={{ title: "Shifts" }} />
+        <Stack.Screen name="setup/holidays" options={{ title: "Holiday calendar" }} />
+        <Stack.Screen name="setup/leave-types" options={{ title: "Leave types" }} />
+        <Stack.Screen name="setup/attendance-rules" options={{ title: "Attendance rules" }} />
+        <Stack.Screen name="setup/salary-components" options={{ title: "Salary components" }} />
+        <Stack.Screen name="employee/edit" options={{ title: "Edit employee" }} />
+        <Stack.Screen name="employee/exit" options={{ title: "Exit and letters" }} />
+        <Stack.Screen name="employee/letter" options={{ title: "Letter" }} />
+        <Stack.Screen name="users/index" options={{ title: "Users" }} />
+        <Stack.Screen name="users/edit" options={{ title: "User" }} />
+        <Stack.Screen name="platform/tenants" options={{ title: "Tenants" }} />
+        <Stack.Screen name="platform/plans" options={{ title: "Plans" }} />
+        <Stack.Screen name="platform/subscriptions" options={{ title: "Subscriptions" }} />
+        <Stack.Screen name="platform/roles" options={{ title: "Roles" }} />
+        <Stack.Screen name="platform/permissions" options={{ title: "Menu permissions" }} />
+        <Stack.Screen name="platform/payment-settings" options={{ title: "Payment settings" }} />
+        <Stack.Screen name="platform/ai-settings" options={{ title: "AI settings" }} />
+        <Stack.Screen name="platform/email-settings" options={{ title: "Platform email" }} />
+        <Stack.Screen name="platform/sms-settings" options={{ title: "SMS settings" }} />
+        <Stack.Screen name="platform/profile" options={{ title: "Profile" }} />
+        <Stack.Screen name="platform/settings" options={{ title: "Settings" }} />
       </Stack>
     </SessionProvider>
   );

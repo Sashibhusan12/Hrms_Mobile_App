@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "HR Elite",
-    "slug": "hr-elite-mobile",
-    "version": "1.2.0",
+    "name": "Staffique",
+    "slug": "staffique",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,32 +11,32 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0f3d33",
+        "backgroundColor": "#0b2e26",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "com.hrelite.app",
+      "package": "com.staffique.app",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION"
       ],
-      "versionCode": 3
+      "versionCode": 4
     },
     "plugins": [
       "expo-router",
       [
         "expo-camera",
         {
-          "cameraPermission": "HR Elite uses the camera to check your face when you check in or out.",
+          "cameraPermission": "Staffique uses the camera to check your face when you check in or out.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "HR Elite uses your location to check that you are at the office when you check in or out."
+          "locationWhenInUsePermission": "Staffique uses your location to check that you are at the office when you check in or out."
         }
       ],
       "expo-secure-store",
@@ -50,8 +50,17 @@
       ],
       "@react-native-community/datetimepicker",
       "./plugins/withFaceAssets",
-      "./plugins/withShortCmakePaths"
+      "./plugins/withShortCmakePaths",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0b2e26"
+        }
+      ]
     ],
-    "scheme": "hrelite"
+    "scheme": "staffique"
   }
 }

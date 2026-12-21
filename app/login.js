@@ -1,66 +1,311 @@
-import React, { useState } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Image, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Redirect, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "../src/lib/session";
-import { Button, C, ErrorBox, FadeIn, Field, GRADIENT, s, Tap } from "../src/components/ui";
+import { api } from "../src/lib/api";
+import { Button, C, ErrorBox, FadeIn, GRADIENT, s, Tap } from "../src/components/ui";
+
+/**
+ * Sign in, the same ways as the website:
+ *  - email and password
+ *  - a 6-digit code sent to the email (one-time code)
+ *  - "Forgot password?" sends a reset link to the email
+ *  - people who have left the company see a clear message
+ */
+const RESEND_AFTER = 30; // seconds before "Send the code again" can be used
+
+function InputRow({ icon, right, focusKey, focus, setFocus, ...props }) {
+  const on = focus === focusKey;
+  return (
+    <View style={[st.inputRow, on && st.inputRowOn]}>
+      <Ionicons name={icon} size={19} color={on ? C.accent : "#8a9a95"} style={{ marginRight: 10 }} />
+      <TextInput placeholderTextColor="#94a39e" selectionColor={C.accent} style={st.input}
+        onFocus={() => setFocus(focusKey)} onBlur={() => setFocus("")} {...props} />
+      {right}
+    </View>
+  );
+}
+
+/** Six boxes for the code. One hidden input underneath, so typing, deleting and pasting all work. */
+function CodeBoxes({ value, onChange, onDone, inputRef }) {
+  return (
+    <Tap haptic={false} scale={1} onPress={() => inputRef.current?.focus()} accessibilityLabel="6-digit code">
+      <View style={st.codeRow}>
+        {Array.from({ length: 6 }).map((_, i) => {
+          const ch = value[i] || "";
+          const active = i === Math.min(value.length, 5);
+          return (
+            <View key={i} style={[st.codeBox, !!ch && st.codeBoxFilled, active && st.codeBoxActive]}>
+              <Text style={st.codeText}>{ch}</Text>
+            </View>
+          );
+        })}
+      </View>
+      <TextInput ref={inputRef} value={value} autoFocus keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp" maxLength={6}
+        onChangeText={(t) => { const v = t.replace(/\D/g, "").slice(0, 6); onChange(v); if (v.length === 6) onDone?.(v); }}
+        style={st.hiddenInput} caretHidden />
+    </Tap>
+  );
+}
+
+function Segment({ mode, setMode }) {
+  const x = useRef(new Animated.Value(mode === "password" ? 0 : 1)).current;
+  const [w, setW] = useState(0);
+  useEffect(() => { Animated.spring(x, { toValue: mode === "password" ? 0 : 1, useNativeDriver: true, speed: 18, bounciness: 4 }).start(); }, [mode, x]);
+  return (
+    <View style={st.seg} onLayout={(e) => setW((e.nativeEvent.layout.width - 8) / 2)}>
+      {w > 0 && <Animated.View style={[st.segPill, { width: w, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, w] }) }] }]} />}
+      {[["password", "Password", "key-outline"], ["otp", "Email code", "mail-unread-outline"]].map(([k, label, icon]) => (
+        <Tap key={k} style={st.segBtn} onPress={() => setMode(k)} accessibilityRole="tab" accessibilityState={{ selected: mode === k }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name={icon} size={15} color={mode === k ? C.brand : "#7d8c87"} />
+            <Text style={[st.segText, mode === k && { color: C.brand }]}>{label}</Text>
+          </View>
+        </Tap>
+      ))}
+    </View>
+  );
+}
 
 export default function Login() {
-  const { user, signIn, notice, server } = useSession();
+  const { user, signIn, signInWithCode, notice, server } = useSession();
+  const [view, setView] = useState("login"); // login | forgot | forgot-sent | left
+  const [mode, setMode] = useState("password"); // password | otp
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState("");
+  const [wait, setWait] = useState(0);
+  const [info, setInfo] = useState("");
   const [error, setError] = useState("");
+  const [leftMsg, setLeftMsg] = useState("");
+  const [resetEmail, setResetEmail] = useState("");
   const [busy, setBusy] = useState(false);
+  const [focus, setFocus] = useState("");
+  const codeRef = useRef(null);
+
+  useEffect(() => {
+    if (wait <= 0) return undefined;
+    const t = setTimeout(() => setWait((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
 
   if (user) return <Redirect href="/home" />;
 
-  const submit = async () => {
-    if (!email.trim() || !password) { setError("Enter your work email and password."); return; }
-    setBusy(true);
-    setError("");
+  const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
+  const go = (v) => { setError(""); setInfo(""); setView(v); };
+  const changeMode = (m) => { setMode(m); setError(""); setInfo(""); setCode(""); setCodeSent(false); };
+
+  /** The server says "LeftCompany" for people who no longer work here. */
+  const failed = (e) => {
+    if (e.code === "LeftCompany") { setLeftMsg(e.message); go("left"); return; }
+    setError(e.message);
+  };
+
+  const submitPassword = async () => {
+    if (!validEmail(email) || !password) { setError("Enter your work email and password."); return; }
+    setBusy(true); setError("");
     try { await signIn(email, password); router.replace("/home"); }
+    catch (e) { failed(e); }
+    finally { setBusy(false); }
+  };
+
+  const sendCode = async () => {
+    if (!validEmail(email)) { setError("Enter a valid work email."); return; }
+    setBusy(true); setError(""); setInfo("");
+    try {
+      const r = await api.sendOtp(email.trim());
+      setCodeSent(true); setCode(""); setWait(RESEND_AFTER);
+      setInfo(r?.message || `We sent a 6-digit code to ${email.trim()}.`);
+      setTimeout(() => codeRef.current?.focus(), 200);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+
+  const verifyCode = async (value = code) => {
+    if (value.length !== 6) { setError("Enter the 6-digit code from the email."); return; }
+    setBusy(true); setError("");
+    try { await signInWithCode(email, value); router.replace("/home"); }
+    catch (e) { setCode(""); failed(e); }
+    finally { setBusy(false); }
+  };
+
+  const sendReset = async () => {
+    if (!validEmail(resetEmail)) { setError("Enter a valid work email."); return; }
+    setBusy(true); setError("");
+    try { await api.forgotPassword(resetEmail.trim()); go("forgot-sent"); }
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
 
+  const emailField = (
+    <InputRow icon="mail-outline" focusKey="email" focus={focus} setFocus={setFocus} value={email} editable={!codeSent}
+      onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress"
+      placeholder="name@company.com" returnKeyType="next" />
+  );
+
   return (
     <LinearGradient colors={GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
-    <SafeAreaView style={{ flex: 1 }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="height">
-        <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
-          <FadeIn style={st.brand}>
-            <View style={st.logo}><Text style={st.logoText}>HR</Text></View>
-            <Text style={st.title}>HR Elite</Text>
-            <Text style={st.sub}>Sign in with your work email</Text>
-            <View style={st.rule} />
-          </FadeIn>
-          <FadeIn delay={120} style={st.card}>
-            {!!notice && !error && <ErrorBox message={notice} />}
-            {!!error && <ErrorBox message={error} />}
-            <Field label="Work email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" placeholder="name@company.com" />
-            <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" onSubmitEditing={submit} returnKeyType="go" />
-            <Button title="Sign in" onPress={submit} loading={busy} />
-            <Tap onPress={() => router.push("/server")} style={st.server} accessibilityRole="button">
-              <Text style={s.muted}>Server: {server}</Text>
-              <Text style={{ color: C.accent, fontWeight: "700", marginTop: 2 }}>Change server address</Text>
-            </Tap>
-          </FadeIn>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      {/* Soft brass rings behind the brand, for depth */}
+      <View pointerEvents="none" style={[st.ring, { width: 340, height: 340, top: -120, right: -140 }]} />
+      <View pointerEvents="none" style={[st.ring, { width: 220, height: 220, top: 40, left: -120, opacity: 0.5 }]} />
+      <SafeAreaView style={{ flex: 1 }}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="height">
+          <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <FadeIn style={st.brand}>
+              <View style={st.logo}><Image source={require("../assets/mark.png")} style={{ width: 52, height: 52 }} resizeMode="contain" /></View>
+              <Text style={st.title}>Staffique</Text>
+              <Text style={st.tag}>Your work, in your pocket</Text>
+              <View style={st.rule} />
+            </FadeIn>
+
+            <FadeIn delay={120} style={st.card}>
+              {view === "login" && (
+                <>
+                  <Text style={st.h}>Welcome back</Text>
+                  <Text style={st.sub}>Sign in with your work email</Text>
+                  <Segment mode={mode} setMode={changeMode} />
+                  {!!notice && !error && <ErrorBox message={notice} />}
+                  {!!error && <ErrorBox message={error} />}
+                  {!!info && !error && (
+                    <View style={st.info}><Ionicons name="checkmark-circle" size={18} color={C.accent} /><Text style={st.infoText}>{info}</Text></View>
+                  )}
+
+                  <Text style={s.label}>Work email</Text>
+                  {emailField}
+
+                  {mode === "password" ? (
+                    <>
+                      <View style={st.labelRow}>
+                        <Text style={[s.label, { marginBottom: 0 }]}>Password</Text>
+                        <Tap onPress={() => { setResetEmail(email); go("forgot"); }} accessibilityRole="link">
+                          <Text style={st.link}>Forgot password?</Text>
+                        </Tap>
+                      </View>
+                      <InputRow icon="lock-closed-outline" focusKey="pw" focus={focus} setFocus={setFocus} value={password} onChangeText={setPassword}
+                        secureTextEntry={!showPw} autoComplete="password" textContentType="password" placeholder="Your password"
+                        onSubmitEditing={submitPassword} returnKeyType="go"
+                        right={(
+                          <Tap onPress={() => setShowPw((v) => !v)} haptic={false} accessibilityLabel={showPw ? "Hide password" : "Show password"} style={{ padding: 6 }}>
+                            <Ionicons name={showPw ? "eye-off-outline" : "eye-outline"} size={20} color="#7d8c87" />
+                          </Tap>
+                        )} />
+                      <Button title="Sign in" onPress={submitPassword} loading={busy} style={{ marginTop: 8 }} icon={!busy && <Ionicons name="arrow-forward-circle" size={20} color="#fff" />} />
+                    </>
+                  ) : !codeSent ? (
+                    <>
+                      <Text style={st.note}>We will email you a 6-digit code. No password needed.</Text>
+                      <Button title="Send code" onPress={sendCode} loading={busy} icon={!busy && <Ionicons name="paper-plane" size={17} color="#fff" />} />
+                    </>
+                  ) : (
+                    <>
+                      <View style={st.labelRow}>
+                        <Text style={[s.label, { marginBottom: 0 }]}>6-digit code</Text>
+                        <Tap onPress={() => { setCodeSent(false); setCode(""); setInfo(""); }} accessibilityRole="link">
+                          <Text style={st.link}>Change email</Text>
+                        </Tap>
+                      </View>
+                      <CodeBoxes value={code} onChange={setCode} onDone={verifyCode} inputRef={codeRef} />
+                      <Button title="Verify and sign in" onPress={() => verifyCode()} loading={busy} disabled={code.length !== 6} style={{ marginTop: 14 }}
+                        icon={!busy && <Ionicons name="shield-checkmark" size={18} color="#fff" />} />
+                      <Tap onPress={wait > 0 || busy ? undefined : sendCode} disabled={wait > 0 || busy} style={{ alignItems: "center", marginTop: 14 }}>
+                        <Text style={[st.link, (wait > 0 || busy) && { color: "#9aa8a3" }]}>
+                          {wait > 0 ? `Send the code again in ${wait}s` : "Send the code again"}
+                        </Text>
+                      </Tap>
+                    </>
+                  )}
+                </>
+              )}
+
+              {view === "forgot" && (
+                <>
+                  <View style={[st.icon, { backgroundColor: C.goldSoft }]}><Ionicons name="key" size={24} color="#8a6a28" /></View>
+                  <Text style={st.h}>Reset your password</Text>
+                  <Text style={st.sub}>Enter your work email. We will send you a link to set a new password.</Text>
+                  {!!error && <ErrorBox message={error} />}
+                  <Text style={s.label}>Work email</Text>
+                  <InputRow icon="mail-outline" focusKey="reset" focus={focus} setFocus={setFocus} value={resetEmail} onChangeText={setResetEmail}
+                    autoCapitalize="none" autoComplete="email" keyboardType="email-address" placeholder="name@company.com" onSubmitEditing={sendReset} returnKeyType="send" />
+                  <Button title="Send reset link" onPress={sendReset} loading={busy} style={{ marginTop: 8 }} />
+                  <Button title="Back to sign in" variant="ghost" onPress={() => go("login")} style={{ marginTop: 10 }} />
+                </>
+              )}
+
+              {view === "forgot-sent" && (
+                <>
+                  <View style={st.icon}><Ionicons name="mail-open" size={24} color={C.accent} /></View>
+                  <Text style={st.h}>Check your inbox</Text>
+                  <Text style={st.sub}>
+                    We sent a reset link to <Text style={{ fontWeight: "800", color: C.ink }}>{resetEmail.trim()}</Text>. Open it within 15 minutes to set a new password, then sign in here.
+                  </Text>
+                  <Text style={[st.note, { marginTop: 4 }]}>Nothing arrived? Check your spam folder, or send it again.</Text>
+                  <Button title="Back to sign in" onPress={() => { setEmail(resetEmail.trim()); changeMode("password"); go("login"); }} />
+                  <Button title="Send it again" variant="ghost" onPress={() => go("forgot")} style={{ marginTop: 10 }} />
+                </>
+              )}
+
+              {view === "left" && (
+                <>
+                  <View style={[st.icon, { backgroundColor: C.redSoft }]}><Ionicons name="lock-closed" size={24} color={C.red} /></View>
+                  <Text style={st.h}>Your access has ended</Text>
+                  <Text style={st.sub}>{leftMsg}</Text>
+                  <Button title="Back to sign in" variant="ghost" onPress={() => { setPassword(""); go("login"); }} />
+                </>
+              )}
+            </FadeIn>
+
+            <FadeIn delay={220}>
+              <Tap onPress={() => router.push("/server")} style={st.server} accessibilityRole="button">
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <Ionicons name="server-outline" size={14} color="#cfe3db" />
+                  <Text style={st.serverText} numberOfLines={1}>{server}</Text>
+                </View>
+                <Text style={st.serverLink}>Change server address</Text>
+              </Tap>
+            </FadeIn>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
     </LinearGradient>
   );
 }
 
 const st = StyleSheet.create({
   wrap: { flexGrow: 1, justifyContent: "center", padding: 20 },
-  brand: { alignItems: "center", marginBottom: 24 },
-  logo: { width: 72, height: 72, borderRadius: 22, borderWidth: 2, borderColor: C.gold, backgroundColor: "rgba(255,255,255,0.06)", alignItems: "center", justifyContent: "center", marginBottom: 14 },
-  logoText: { color: C.gold, fontSize: 26, fontWeight: "800", letterSpacing: 1 },
-  title: { color: "#fff", fontSize: 30, fontWeight: "800", letterSpacing: -0.4 },
+  ring: { position: "absolute", borderRadius: 999, borderWidth: 1.5, borderColor: "rgba(201,164,92,0.22)" },
+  brand: { alignItems: "center", marginBottom: 22 },
+  logo: { width: 74, height: 74, borderRadius: 24, borderWidth: 2, borderColor: C.gold, backgroundColor: "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  title: { color: "#fff", fontSize: 31, fontWeight: "800", letterSpacing: -0.4 },
+  tag: { color: "#cfe3db", fontSize: 15, marginTop: 4 },
   rule: { width: 36, height: 3, borderRadius: 2, backgroundColor: C.gold, marginTop: 14 },
-  sub: { color: "#cfe3db", fontSize: 15, marginTop: 4 },
-  card: { backgroundColor: "#fff", borderRadius: 24, padding: 22, elevation: 8, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 20, shadowOffset: { width: 0, height: 10 } },
-  server: { marginTop: 18, alignItems: "center", paddingVertical: 6 },
+  card: { backgroundColor: C.card, borderRadius: 26, padding: 22, elevation: 10, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 22, shadowOffset: { width: 0, height: 12 } },
+  h: { fontSize: 22, fontWeight: "800", color: C.ink, letterSpacing: -0.3 },
+  sub: { fontSize: 14.5, color: C.ink2, marginTop: 4, marginBottom: 16, lineHeight: 21 },
+  seg: { flexDirection: "row", backgroundColor: "#eef3f1", borderRadius: 14, padding: 4, marginBottom: 16 },
+  segPill: { position: "absolute", top: 4, left: 4, bottom: 4, borderRadius: 11, backgroundColor: "#fff", elevation: 2, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
+  segBtn: { flex: 1, paddingVertical: 10 },
+  segText: { marginLeft: 6, fontWeight: "700", fontSize: 14, color: "#7d8c87" },
+  labelRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  link: { color: C.accent, fontWeight: "700", fontSize: 14 },
+  inputRow: { flexDirection: "row", alignItems: "center", borderWidth: 1.5, borderColor: C.line, borderRadius: 14, paddingHorizontal: 12, backgroundColor: "#fafcfb", marginBottom: 14, minHeight: 52 },
+  inputRowOn: { borderColor: C.accent, backgroundColor: "#fff" },
+  input: { flex: 1, fontSize: 16, color: C.ink, paddingVertical: 12 },
+  note: { color: C.ink2, fontSize: 14, marginBottom: 14, lineHeight: 20 },
+  info: { flexDirection: "row", alignItems: "center", backgroundColor: C.accentSoft, borderRadius: 12, padding: 10, marginBottom: 12 },
+  infoText: { color: C.brand, marginLeft: 8, flex: 1, fontSize: 14 },
+  codeRow: { flexDirection: "row", justifyContent: "space-between" },
+  codeBox: { width: 46, height: 56, borderRadius: 14, borderWidth: 1.5, borderColor: C.line, backgroundColor: "#fafcfb", alignItems: "center", justifyContent: "center" },
+  codeBoxFilled: { borderColor: C.brand2, backgroundColor: "#fff" },
+  codeBoxActive: { borderColor: C.accent, borderWidth: 2 },
+  codeText: { fontSize: 24, fontWeight: "800", color: C.ink },
+  hiddenInput: { position: "absolute", width: 1, height: 1, opacity: 0 },
+  icon: { width: 52, height: 52, borderRadius: 16, backgroundColor: C.accentSoft, alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  server: { marginTop: 20, alignItems: "center", paddingVertical: 8 },
+  serverText: { color: "#cfe3db", fontSize: 13, marginLeft: 6, maxWidth: 260 },
+  serverLink: { color: C.gold, fontWeight: "700", marginTop: 3 },
 });
