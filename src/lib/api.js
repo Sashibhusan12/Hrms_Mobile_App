@@ -75,7 +75,11 @@ export async function request(method, path, { query, body, timeout = 30000, base
     onExpired?.();
     throw new ApiError("Your session has ended. Please sign in again.", 401);
   }
-  throw new ApiError(messageFrom(data, res.status === 403 ? "You don't have access to this." : `Something went wrong (${res.status}).`), res.status, data?.code);
+  const err = new ApiError(messageFrom(data, res.status === 403 ? "You don't have access to this." : `Something went wrong (${res.status}).`), res.status, data?.code);
+  // Sign-in lock (423) and too many tries (429): the login screen shows a countdown from these.
+  err.lockedUntil = data?.lockedUntil;
+  err.retryAfter = Number(res.headers.get("Retry-After")) || undefined;
+  throw err;
 }
 
 export const get = (path, query, opts) => request("GET", path, { query, ...opts });

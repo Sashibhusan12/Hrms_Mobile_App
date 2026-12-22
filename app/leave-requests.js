@@ -6,8 +6,12 @@ import { useSession } from "../src/lib/session";
 import { formatDate, formatRange, plural, STATUS } from "../src/lib/format";
 import { Badge, Button, C, Card, Empty, ErrorBox, Field, Loading, Screen, s, Tap } from "../src/components/ui";
 import { Chips, Line, SearchBox, Sheet, usePaged } from "../src/components/kit";
+import AttachmentsSheet from "../src/screens/employee/leave/AttachmentsSheet";
+import CompOffApprovals from "../src/screens/employee/leave/CompOffApprovals";
+import { FilesChip, sessionLabel } from "../src/screens/employee/leave/leaveUi";
 
-/** HR and Admin: every leave request in the company, like the website's Leave Requests page. */
+/** HR and Admin: every leave request in the company, like the website's Leave Requests page. Comp-off requests too. */
+const VIEWS = [["leave", "Leave"], ["compoff", "Comp-off"]];
 const TABS = [["Pending", "Pending"], ["Approved", "Approved"], ["Rejected", "Rejected"], ["Cancelled", "Cancelled"], ["", "All"]];
 
 export default function LeaveRequests() {
@@ -18,6 +22,8 @@ export default function LeaveRequests() {
 }
 
 function AllRequests() {
+  const [view, setView] = useState("leave");
+  const [files, setFiles] = useState(null); // the request whose files are shown
   const [status, setStatus] = useState("Pending");
   const [search, setSearch] = useState("");
   const list = usePaged((pageNumber) => get("/Leave/requests", { status, search, pageNumber, pageSize: 15 }), [status, search]);
@@ -37,11 +43,24 @@ function AllRequests() {
       else await post(`/Leave/requests/${id}/${mode}`, { remarks: remarks.trim() });
       close();
       list.reload();
-    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e) {
+      // 409: this leave needs a document and none is attached yet ("Ask the employee to attach the document first.").
+      setErr(e.status === 409 ? `${e.message} Tap Files to check.` : e.message);
+    } finally { setBusy(false); }
   };
+
+  if (view === "compoff") {
+    return (
+      <Screen>
+        <Chips options={VIEWS} value={view} onChange={setView} />
+        <CompOffApprovals />
+      </Screen>
+    );
+  }
 
   return (
     <Screen onRefresh={list.reload} refreshing={list.loading && list.items.length > 0}>
+      <Chips options={VIEWS} value={view} onChange={setView} />
       <Chips options={TABS} value={status} onChange={setStatus} />
       <SearchBox value={search} onChange={setSearch} placeholder="Search name or employee code" />
       {!!list.error && <ErrorBox message={list.error} onRetry={list.reload} />}
@@ -57,7 +76,7 @@ function AllRequests() {
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
                   <View style={{ flex: 1, paddingRight: 10 }}>
                     <Text style={[s.body, { fontWeight: "600" }]}>{r.fullName} <Text style={s.muted}>{r.employeeCode}</Text></Text>
-                    <Text style={s.muted}>{r.leaveTypeName} · {plural(r.days, "day")}{r.isHalfDay ? " (half)" : ""}</Text>
+                    <Text style={s.muted}>{r.leaveTypeName} · {r.isHalfDay ? sessionLabel(r) : plural(r.days, "day")}{r.attachmentCount > 0 ? ` · ${plural(r.attachmentCount, "file")}` : ""}</Text>
                     <Text style={s.muted}>{formatRange(r.fromDate, r.toDate)}</Text>
                   </View>
                   <Badge label={label} tone={tone} />
@@ -74,12 +93,13 @@ function AllRequests() {
           <>
             <Line label="Leave" value={`${open.leaveTypeName}${open.isPaid === false ? " (unpaid)" : ""}`} />
             <Line label="Dates" value={formatRange(open.fromDate, open.toDate)} />
-            <Line label="Days" value={`${Number(open.days)}${open.isHalfDay ? " (half day)" : ""}`} />
+            <Line label="Days" value={open.isHalfDay ? `Half day, ${sessionLabel(open).toLowerCase()}` : `${Number(open.days)}`} />
             <Line label="Reason" value={open.reason} />
             <Line label="Status" value={(STATUS[open.status] || [open.status])[0]} />
             <Line label="Applied" value={formatDate(open.createdOn)} />
             {!!open.approverName && <Line label="Decided by" value={`${open.approverName}${open.approvedOn ? ", " + formatDate(open.approvedOn) : ""}`} />}
             <Line label="Remark" value={open.approverRemarks} />
+            <View style={{ flexDirection: "row", marginVertical: 6 }}><FilesChip count={Number(open.attachmentCount || 0)} onPress={() => setFiles(open)} /></View>
             {(mode === "approve" || mode === "reject") && (
               <Field label={mode === "approve" ? "Remark (optional)" : "Reason"} value={remarks} onChangeText={setRemarks} multiline maxLength={500} />
             )}
@@ -104,6 +124,7 @@ function AllRequests() {
           </>
         )}
       </Sheet>
+      <AttachmentsSheet request={files} canAdd={false} onClose={() => setFiles(null)} onChanged={list.reload} />
     </Screen>
   );
 }

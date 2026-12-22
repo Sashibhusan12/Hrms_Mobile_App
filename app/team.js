@@ -3,9 +3,29 @@ import { Modal, Text, View } from "react-native";
 import { api } from "../src/lib/api";
 import { formatRange, formatTime, plural, STATUS } from "../src/lib/format";
 import { Badge, Button, C, Card, Empty, ErrorBox, Field, Loading, Screen, s, useLoad } from "../src/components/ui";
+import { Chips } from "../src/components/kit";
+import AttachmentsSheet from "../src/screens/employee/leave/AttachmentsSheet";
+import CompOffApprovals from "../src/screens/employee/leave/CompOffApprovals";
+import { FilesChip, sessionLabel } from "../src/screens/employee/leave/leaveUi";
 
-/** For managers: who is in today, and leave waiting for a decision. The server checks that each person reports to you. */
+const VIEWS = [["leave", "Leave"], ["compoff", "Comp-off"]];
+
+/** For managers: who is in today, and leave and comp-off waiting for a decision. The server checks that each person reports to you. */
 export default function Team() {
+  const [view, setView] = useState("leave");
+  if (view === "compoff") {
+    return (
+      <Screen>
+        <Chips options={VIEWS} value={view} onChange={setView} />
+        <CompOffApprovals />
+      </Screen>
+    );
+  }
+  return <TeamLeave view={view} setView={setView} />;
+}
+
+function TeamLeave({ view, setView }) {
+  const [files, setFiles] = useState(null); // the request whose files are shown
   const { data, error, loading, reload } = useLoad(async () => {
     const [team, pending] = await Promise.all([api.team(), api.teamRequests({ status: "Pending", pageSize: 50 })]);
     return { ...team, pendingList: pending?.data || [] };
@@ -24,12 +44,16 @@ export default function Team() {
       setDecide(null);
       setRemarks("");
       reload();
-    } catch (e) { setFormError(e.message); }
+    } catch (e) {
+      // 409: this leave needs a document and none is attached yet ("Ask the employee to attach the document first.").
+      setFormError(e.status === 409 ? `${e.message} You can approve after the file is added.` : e.message);
+    }
     finally { setBusy(false); }
   };
 
   return (
     <Screen onRefresh={reload} refreshing={loading && !!data}>
+      <Chips options={VIEWS} value={view} onChange={setView} />
       {!!error && <ErrorBox message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
       {data && (
@@ -39,8 +63,9 @@ export default function Team() {
             {data.pendingList.map((r) => (
               <View key={r.leaveRequestId} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line }}>
                 <Text style={[s.body, { fontWeight: "700" }]}>{r.fullName}</Text>
-                <Text style={s.muted}>{r.leaveTypeName}, {formatRange(r.fromDate, r.toDate)}{r.isHalfDay ? ", half day" : ""} ({plural(r.days, "day")})</Text>
+                <Text style={s.muted}>{r.leaveTypeName}, {formatRange(r.fromDate, r.toDate)} ({r.isHalfDay ? sessionLabel(r).toLowerCase() : plural(r.days, "day")})</Text>
                 {!!r.reason && <Text style={s.muted}>Reason: {r.reason}</Text>}
+                {Number(r.attachmentCount) > 0 && <View style={{ flexDirection: "row", marginTop: 6 }}><FilesChip count={Number(r.attachmentCount)} onPress={() => setFiles(r)} /></View>}
                 <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
                   <Button title="Approve" small onPress={() => { setRemarks(""); setFormError(""); setDecide({ request: r, approve: true }); }} style={{ flex: 1 }} />
                   <Button title="Reject" small variant="ghost" onPress={() => { setRemarks(""); setFormError(""); setDecide({ request: r, approve: false }); }} style={{ flex: 1 }} />
@@ -91,6 +116,7 @@ export default function Team() {
           )}
         </View>
       </Modal>
+      <AttachmentsSheet request={files} canAdd={false} onClose={() => setFiles(null)} onChanged={reload} />
     </Screen>
   );
 }

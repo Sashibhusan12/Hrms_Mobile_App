@@ -2,15 +2,21 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Linking, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import * as Location from "expo-location";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { api } from "../src/lib/api";
 import { distanceMeters, formatDistance } from "../src/lib/format";
 import FaceMeasurer from "../src/components/FaceMeasurer";
 import { Button, C, Card, ErrorBox, Loading, Screen, s } from "../src/components/ui";
+import { findPosition, punchRules, sendPunch } from "../src/screens/employee/attendance/punch";
 
 const TITLES = { in: "Check in", out: "Check out", enroll: "Set up face check" };
+const DONE = { in: "Checked in", out: "Checked out", enroll: "Face saved" };
 
+/**
+ * Check in / check out (and the one-time face set-up).
+ * Location and face are asked only when the company settings need them; the server checks again.
+ * Steps: loading (today + settings) → location → camera (face on) or sending (face off).
+ */
 export default function CheckIn() {
   const { mode = "in" } = useLocalSearchParams();
   const nav = useNavigation();
@@ -19,31 +25,57 @@ export default function CheckIn() {
   const face = useRef(null);
   const [today, setToday] = useState(null);
   const [position, setPosition] = useState(null);
-  const [step, setStep] = useState(mode === "enroll" ? "camera" : "location"); // location → camera → sending
+  const [step, setStep] = useState(mode === "enroll" ? "camera" : "loading");
   const [faceReady, setFaceReady] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
   useLayoutEffect(() => { nav.setOptions({ title: TITLES[mode] || TITLES.in }); }, [nav, mode]);
-  useEffect(() => { api.today().then(setToday).catch(() => {}); }, []);
 
-  const locate = async () => {
+  /** The server answered with a state conflict (already checked in, on leave, missed check-out closed...). */
+  const conflict = (e) => Alert.alert(TITLES[mode] || "Attendance", e.message, [{ text: "OK", onPress: () => router.back() }]);
+
+  const finish = (note) => Alert.alert(DONE[mode] || DONE.in, note, [{ text: "OK", onPress: () => router.back() }]);
+
+  const send = async (pos, extra = {}) => {
+    setStep("sending");
     setError("");
+    try {
+      await sendPunch(mode, { ...(pos || {}), ...extra });
+      finish(extra.descriptor ? "Your face and location were checked." : "Saved.");
+    } catch (e) {
+      if (e.status === 409) conflict(e);
+      else setError(e.message || "Something went wrong. Please try again.");
+    }
+  };
+
+  const locate = async (t = today) => {
+    setError("");
+    setStep("location");
     setBusy("location");
     try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.status !== "granted") throw new Error("Location permission is off. Allow location for Staffique in the phone's settings, then try again.");
-      if (!(await Location.hasServicesEnabledAsync())) throw new Error("Location (GPS) is off. Turn it on and try again.");
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
-      setPosition({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy });
-      setStep("camera");
+      const pos = await findPosition(t);
+      setPosition(pos);
+      if (punchRules(t).faceRequired) setStep("camera");
+      else await send(pos);
     } catch (e) {
       setError(e.message || "Your location could not be found. Try again near a window or outdoors.");
     } finally { setBusy(""); }
   };
 
-  useEffect(() => { if (mode !== "enroll") locate(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  const start = async () => {
+    try {
+      const t = await api.today();
+      setToday(t);
+      if (mode !== "enroll") await locate(t);
+    } catch (e) {
+      if (mode !== "enroll") { setStep("location"); setError(e.message); }
+    }
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { start(); }, []);
 
   const capture = async () => {
     setError("");
@@ -54,33 +86,34 @@ export default function CheckIn() {
       setBusy("measure");
       const { descriptor, photo } = await face.current.measure(small.base64);
       setBusy("send");
-      if (mode === "enroll") await api.enrollFace({ descriptor, photo });
-      else {
-        const body = { ...position, descriptor, photo };
-        await (mode === "out" ? api.checkOut(body) : api.checkIn(body));
+      if (mode === "enroll") {
+        await api.enrollFace({ descriptor, photo });
+        finish("You can now check in.");
+      } else {
+        await sendPunch(mode, { ...(position || {}), descriptor, photo });
+        finish("Your face and location were checked.");
       }
-      Alert.alert(
-        mode === "enroll" ? "Face saved" : mode === "out" ? "Checked out" : "Checked in",
-        mode === "enroll" ? "You can now check in." : "Your face and location were checked.",
-        [{ text: "OK", onPress: () => router.back() }]
-      );
     } catch (e) {
-      setError(e.message || "Something went wrong. Please try again.");
+      if (e.status === 409) conflict(e);
+      else setError(e.message || "Something went wrong. Please try again.");
     } finally { setBusy(""); }
   };
 
   const fence = today?.geoFence;
   const distance = fence && position ? distanceMeters(position.latitude, position.longitude, fence.latitude, fence.longitude) : null;
 
-  if (step === "location") {
+  if (step === "loading") return <Loading label="Getting ready…" />;
+
+  if (step === "location" || step === "sending") {
+    const sending = step === "sending";
     return (
       <Screen>
-        <FaceMeasurer ref={face} onReady={setFaceReady} />
-        <Card title="Step 1 of 2: your location">
-          <Text style={[s.muted, { marginBottom: 14 }]}>The office checks that you are inside its area.</Text>
-          {busy === "location" && <Loading label="Finding your location…" />}
+        {punchRules(today).faceRequired && <FaceMeasurer ref={face} onReady={setFaceReady} />}
+        <Card title={sending ? (mode === "out" ? "Checking you out" : "Checking you in") : "Your location"}>
+          {!sending && <Text style={[s.muted, { marginBottom: 14 }]}>The office checks that you are inside its area.</Text>}
+          {(busy === "location" || (sending && !error)) && <Loading label={sending ? "Sending…" : "Finding your location…"} />}
           {!!error && <ErrorBox message={error} />}
-          {!busy && <Button title="Try again" onPress={locate} />}
+          {!busy && !!error && <Button title="Try again" onPress={() => (sending ? send(position) : today ? locate() : start())} />}
           {!!error && /settings/.test(error) && <Button title="Open settings" variant="ghost" onPress={() => Linking.openSettings()} style={{ marginTop: 10 }} />}
         </Card>
       </Screen>

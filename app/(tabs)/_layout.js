@@ -24,6 +24,9 @@ export default function TabsLayout() {
   const { user } = useSession();
   const insets = useSafeAreaInsets();
   if (!user) return <Redirect href="/login" />;
+  // Employees and managers get their own five tabs; HR and admins keep Home, Menu, Alerts, Me.
+  const staff = user.role === 4 || user.role === 5;
+  const only = (show) => (show ? {} : { href: null });
   return (
     <Tabs
       screenListeners={{ tabPress: () => tap() }}
@@ -39,9 +42,13 @@ export default function TabsLayout() {
         animation: "shift",
       }}>
       <Tabs.Screen name="home" options={{ title: "Home", tabBarIcon: icon("home"), headerShown: false }} />
-      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarIcon: icon("grid") }} />
-      <Tabs.Screen name="alerts" options={{ title: "Alerts", tabBarIcon: icon("notifications") }} />
-      <Tabs.Screen name="more" options={{ title: "Me", tabBarIcon: icon("person-circle") }} />
+      <Tabs.Screen name="attendance" options={{ title: "Attendance", tabBarIcon: icon("time"), headerShown: false, ...only(staff) }} />
+      <Tabs.Screen name="leave" options={{ title: "Leave", tabBarIcon: icon("calendar"), headerShown: false, ...only(staff) }} />
+      <Tabs.Screen name="holidays" options={{ title: "Holidays", tabBarIcon: icon("sunny"), headerShown: false, ...only(staff) }} />
+      <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: icon("person-circle"), headerShown: false, ...only(staff) }} />
+      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarIcon: icon("grid"), ...only(!staff) }} />
+      <Tabs.Screen name="alerts" options={{ title: "Alerts", tabBarIcon: icon("notifications"), ...only(!staff) }} />
+      <Tabs.Screen name="more" options={{ title: "Me", tabBarIcon: icon("person-circle"), ...only(!staff) }} />
     </Tabs>
   );
 }

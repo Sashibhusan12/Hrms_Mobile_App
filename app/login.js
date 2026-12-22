@@ -16,6 +16,36 @@ import { Button, C, ErrorBox, FadeIn, GRADIENT, s, Tap } from "../src/components
  *  - people who have left the company see a clear message
  */
 const RESEND_AFTER = 30; // seconds before "Send the code again" can be used
+const LOCK_MINUTES = 15; // the API locks sign-in for 15 minutes after 5 wrong tries
+
+/**
+ * When sign-in may be tried again, as a phone timestamp (ms), for a 423 "locked" or 429 "too many attempts" answer.
+ * Uses `lockedUntil` (UTC) / Retry-After when the error carries them; otherwise the "after HH:mm" in the message
+ * (company time, read with the phone clock), else 15 minutes (423) or 60 seconds (429).
+ */
+function retryAt(e) {
+  const now = Date.now();
+  if (e.status === 429) {
+    const after = Number(e.retryAfter ?? e.data?.retryAfter);
+    return now + (Number.isFinite(after) && after > 0 ? after : 60) * 1000;
+  }
+  const until = e.lockedUntil || e.data?.lockedUntil;
+  if (until) {
+    const t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(until) ? until : `${until}Z`); // lockedUntil is UTC
+    if (Number.isFinite(t) && t > now) return Math.min(t, now + (LOCK_MINUTES + 1) * 60000);
+  }
+  const m = String(e.message || "").match(/(\d{1,2}):(\d{2})/);
+  if (m) {
+    const d = new Date();
+    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    if (d.getTime() < now - 60000) d.setDate(d.getDate() + 1);
+    const t = d.getTime();
+    if (t > now && t <= now + (LOCK_MINUTES + 1) * 60000) return t;
+  }
+  return now + LOCK_MINUTES * 60000;
+}
+
+const clock = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 function InputRow({ icon, right, focusKey, focus, setFocus, ...props }) {
   const on = focus === focusKey;
@@ -86,6 +116,9 @@ export default function Login() {
   const [resetEmail, setResetEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState("");
+  const [resetMsg, setResetMsg] = useState("");
+  const [lock, setLock] = useState(null); // { until: ms, message, kind: "locked" | "limit" }
+  const [lockLeft, setLockLeft] = useState(0); // seconds
   const codeRef = useRef(null);
 
   useEffect(() => {
@@ -94,19 +127,47 @@ export default function Login() {
     return () => clearTimeout(t);
   }, [wait]);
 
+  // Counts down a lock (423) or a "too many attempts" wait (429); the buttons stay off until it ends.
+  useEffect(() => {
+    if (!lock) { setLockLeft(0); return undefined; }
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((lock.until - Date.now()) / 1000));
+      setLockLeft(left);
+      if (left === 0) setLock(null);
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [lock]);
+  const locked = lockLeft > 0;
+
   if (user) return <Redirect href="/home" />;
 
   const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
   const go = (v) => { setError(""); setInfo(""); setView(v); };
   const changeMode = (m) => { setMode(m); setError(""); setInfo(""); setCode(""); setCodeSent(false); };
 
-  /** The server says "LeftCompany" for people who no longer work here. */
+  /** 423 = locked after wrong tries, 429 = too many attempts: show the message and count down. True when handled. */
+  const limited = (e) => {
+    if (e.status !== 423 && e.status !== 429) return false;
+    setError("");
+    setLock({
+      until: retryAt(e),
+      kind: e.status === 423 ? "locked" : "limit",
+      message: e.message || (e.status === 423 ? "Too many wrong tries. Please wait." : "Too many attempts. Wait a minute and try again."),
+    });
+    return true;
+  };
+
+  /** The server says "LeftCompany" for people who no longer work here. Wrong-code and other messages are shown as sent. */
   const failed = (e) => {
+    if (limited(e)) return;
     if (e.code === "LeftCompany") { setLeftMsg(e.message); go("left"); return; }
     setError(e.message);
   };
 
   const submitPassword = async () => {
+    if (locked) return;
     if (!validEmail(email) || !password) { setError("Enter your work email and password."); return; }
     setBusy(true); setError("");
     try { await signIn(email, password); router.replace("/home"); }
@@ -115,6 +176,7 @@ export default function Login() {
   };
 
   const sendCode = async () => {
+    if (locked) return;
     if (!validEmail(email)) { setError("Enter a valid work email."); return; }
     setBusy(true); setError(""); setInfo("");
     try {
@@ -122,11 +184,12 @@ export default function Login() {
       setCodeSent(true); setCode(""); setWait(RESEND_AFTER);
       setInfo(r?.message || `We sent a 6-digit code to ${email.trim()}.`);
       setTimeout(() => codeRef.current?.focus(), 200);
-    } catch (e) { setError(e.message); }
+    } catch (e) { if (!limited(e)) setError(e.message); }
     finally { setBusy(false); }
   };
 
   const verifyCode = async (value = code) => {
+    if (locked) return;
     if (value.length !== 6) { setError("Enter the 6-digit code from the email."); return; }
     setBusy(true); setError("");
     try { await signInWithCode(email, value); router.replace("/home"); }
@@ -135,12 +198,27 @@ export default function Login() {
   };
 
   const sendReset = async () => {
+    if (locked) return;
     if (!validEmail(resetEmail)) { setError("Enter a valid work email."); return; }
     setBusy(true); setError("");
-    try { await api.forgotPassword(resetEmail.trim()); go("forgot-sent"); }
-    catch (e) { setError(e.message); }
+    try {
+      const r = await api.forgotPassword(resetEmail.trim());
+      setResetMsg(r?.message || "If this email is registered, we have sent a reset link.");
+      go("forgot-sent");
+    } catch (e) { if (!limited(e)) setError(e.message); }
     finally { setBusy(false); }
   };
+
+  /** The lock or wait message with a live countdown. */
+  const lockBox = locked && (
+    <View style={st.lock} accessibilityRole="alert" accessibilityLiveRegion="polite">
+      <Ionicons name={lock?.kind === "locked" ? "lock-closed" : "hourglass-outline"} size={20} color={C.amber} />
+      <View style={{ flex: 1, marginLeft: 10 }}>
+        <Text style={st.lockText}>{lock?.message}</Text>
+        <Text style={st.lockTime}>Try again in {clock(lockLeft)}</Text>
+      </View>
+    </View>
+  );
 
   const emailField = (
     <InputRow icon="mail-outline" focusKey="email" focus={focus} setFocus={setFocus} value={email} editable={!codeSent}
@@ -169,7 +247,14 @@ export default function Login() {
                   <Text style={st.h}>Welcome back</Text>
                   <Text style={st.sub}>Sign in with your work email</Text>
                   <Segment mode={mode} setMode={changeMode} />
-                  {!!notice && !error && <ErrorBox message={notice} />}
+                  {/* notice is set only when the session was cleared after a 401 (session.js → setOnExpired). */}
+                  {!!notice && !error && !locked && (
+                    <View style={st.expired} accessibilityRole="alert">
+                      <Ionicons name="time-outline" size={18} color={C.blue} />
+                      <Text style={st.expiredText}>Your session ended. Please sign in again.</Text>
+                    </View>
+                  )}
+                  {lockBox}
                   {!!error && <ErrorBox message={error} />}
                   {!!info && !error && (
                     <View style={st.info}><Ionicons name="checkmark-circle" size={18} color={C.accent} /><Text style={st.infoText}>{info}</Text></View>
@@ -194,12 +279,12 @@ export default function Login() {
                             <Ionicons name={showPw ? "eye-off-outline" : "eye-outline"} size={20} color="#7d8c87" />
                           </Tap>
                         )} />
-                      <Button title="Sign in" onPress={submitPassword} loading={busy} style={{ marginTop: 8 }} icon={!busy && <Ionicons name="arrow-forward-circle" size={20} color="#fff" />} />
+                      <Button title="Sign in" onPress={submitPassword} loading={busy} disabled={locked} style={{ marginTop: 8 }} icon={!busy && <Ionicons name="arrow-forward-circle" size={20} color="#fff" />} />
                     </>
                   ) : !codeSent ? (
                     <>
                       <Text style={st.note}>We will email you a 6-digit code. No password needed.</Text>
-                      <Button title="Send code" onPress={sendCode} loading={busy} icon={!busy && <Ionicons name="paper-plane" size={17} color="#fff" />} />
+                      <Button title="Send code" onPress={sendCode} loading={busy} disabled={locked} icon={!busy && <Ionicons name="paper-plane" size={17} color="#fff" />} />
                     </>
                   ) : (
                     <>
@@ -210,10 +295,10 @@ export default function Login() {
                         </Tap>
                       </View>
                       <CodeBoxes value={code} onChange={setCode} onDone={verifyCode} inputRef={codeRef} />
-                      <Button title="Verify and sign in" onPress={() => verifyCode()} loading={busy} disabled={code.length !== 6} style={{ marginTop: 14 }}
+                      <Button title="Verify and sign in" onPress={() => verifyCode()} loading={busy} disabled={code.length !== 6 || locked} style={{ marginTop: 14 }}
                         icon={!busy && <Ionicons name="shield-checkmark" size={18} color="#fff" />} />
-                      <Tap onPress={wait > 0 || busy ? undefined : sendCode} disabled={wait > 0 || busy} style={{ alignItems: "center", marginTop: 14 }}>
-                        <Text style={[st.link, (wait > 0 || busy) && { color: "#9aa8a3" }]}>
+                      <Tap onPress={wait > 0 || busy || locked ? undefined : sendCode} disabled={wait > 0 || busy || locked} style={{ alignItems: "center", marginTop: 14 }}>
+                        <Text style={[st.link, (wait > 0 || busy || locked) && { color: "#9aa8a3" }]}>
                           {wait > 0 ? `Send the code again in ${wait}s` : "Send the code again"}
                         </Text>
                       </Tap>
@@ -227,11 +312,12 @@ export default function Login() {
                   <View style={[st.icon, { backgroundColor: C.goldSoft }]}><Ionicons name="key" size={24} color="#8a6a28" /></View>
                   <Text style={st.h}>Reset your password</Text>
                   <Text style={st.sub}>Enter your work email. We will send you a link to set a new password.</Text>
+                  {lockBox}
                   {!!error && <ErrorBox message={error} />}
                   <Text style={s.label}>Work email</Text>
                   <InputRow icon="mail-outline" focusKey="reset" focus={focus} setFocus={setFocus} value={resetEmail} onChangeText={setResetEmail}
                     autoCapitalize="none" autoComplete="email" keyboardType="email-address" placeholder="name@company.com" onSubmitEditing={sendReset} returnKeyType="send" />
-                  <Button title="Send reset link" onPress={sendReset} loading={busy} style={{ marginTop: 8 }} />
+                  <Button title="Send reset link" onPress={sendReset} loading={busy} disabled={locked} style={{ marginTop: 8 }} />
                   <Button title="Back to sign in" variant="ghost" onPress={() => go("login")} style={{ marginTop: 10 }} />
                 </>
               )}
@@ -241,7 +327,7 @@ export default function Login() {
                   <View style={st.icon}><Ionicons name="mail-open" size={24} color={C.accent} /></View>
                   <Text style={st.h}>Check your inbox</Text>
                   <Text style={st.sub}>
-                    We sent a reset link to <Text style={{ fontWeight: "800", color: C.ink }}>{resetEmail.trim()}</Text>. Open it within 15 minutes to set a new password, then sign in here.
+                    {resetMsg} <Text style={{ fontWeight: "800", color: C.ink }}>{resetEmail.trim()}</Text>{"\n"}Open the link within 15 minutes to set a new password, then sign in here.
                   </Text>
                   <Text style={[st.note, { marginTop: 4 }]}>Nothing arrived? Check your spam folder, or send it again.</Text>
                   <Button title="Back to sign in" onPress={() => { setEmail(resetEmail.trim()); changeMode("password"); go("login"); }} />
@@ -305,6 +391,11 @@ const st = StyleSheet.create({
   codeText: { fontSize: 24, fontWeight: "800", color: C.ink },
   hiddenInput: { position: "absolute", width: 1, height: 1, opacity: 0 },
   icon: { width: 52, height: 52, borderRadius: 16, backgroundColor: C.accentSoft, alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  lock: { flexDirection: "row", alignItems: "flex-start", backgroundColor: C.amberSoft, borderRadius: 14, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: "#f3d9a8" },
+  lockText: { color: C.amber, fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  lockTime: { color: C.ink, fontSize: 15, fontWeight: "800", marginTop: 4 },
+  expired: { flexDirection: "row", alignItems: "center", backgroundColor: C.blueSoft, borderRadius: 12, padding: 10, marginBottom: 12 },
+  expiredText: { color: C.blue, marginLeft: 8, flex: 1, fontSize: 14, fontWeight: "600" },
   server: { marginTop: 20, alignItems: "center", paddingVertical: 8 },
   serverText: { color: "#cfe3db", fontSize: 13, marginLeft: 6, maxWidth: 260 },
   serverLink: { color: C.gold, fontWeight: "700", marginTop: 3 },

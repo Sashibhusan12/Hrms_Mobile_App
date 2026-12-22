@@ -35,7 +35,7 @@ export default function More() {
       </Card>
       {can("/app/ess/profile") && (
         <Card>
-          <Item icon="person" label="My profile" onPress={() => router.push("/profile")} />
+          <Item icon="person" label="My profile" onPress={() => router.push("/my-profile")} />
         </Card>
       )}
       <Card>

@@ -23,8 +23,9 @@ export default function RootLayout() {
         <Stack.Screen name="team" options={{ title: "My team" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
         <Stack.Screen name="announcements" options={{ title: "Announcements" }} />
-        <Stack.Screen name="profile" options={{ title: "My profile" }} />
+        <Stack.Screen name="my-profile" options={{ title: "My profile" }} />
         <Stack.Screen name="my-attendance" options={{ title: "My attendance" }} />
+        <Stack.Screen name="attendance-review" options={{ title: "Attendance review" }} />
         <Stack.Screen name="my-leave" options={{ title: "My leave" }} />
         <Stack.Screen name="my-payslips" options={{ title: "My payslips" }} />
         <Stack.Screen name="web" options={{ title: "HRMS" }} />

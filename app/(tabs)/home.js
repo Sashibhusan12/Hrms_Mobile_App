@@ -7,8 +7,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, ApiError, get } from "../../src/lib/api";
 import { useSession } from "../../src/lib/session";
 import { openPath } from "../../src/lib/menus";
-import { formatDate, formatRange, fromIso, money, monthName, plural, STATUS } from "../../src/lib/format";
+import { formatDate, formatMinutes, formatRange, fromIso, money, monthName, plural, STATUS } from "../../src/lib/format";
+import { useRole } from "../../src/lib/leaveProfileApi";
 import TodayCard from "../../src/components/TodayCard";
+import { Avatar } from "../../src/screens/employee/profile/ProfileView";
 import { Badge, C, Card, Empty, ErrorBox, GRADIENT, Loading, Screen, s, useLoad, Tap } from "../../src/components/ui";
 
 /**
@@ -18,9 +20,9 @@ import { Badge, C, Card, Empty, ErrorBox, GRADIENT, Loading, Screen, s, useLoad,
  */
 
 /** The evergreen band at the top of Home: greeting, role line, today's date and the bell. */
-function Hero({ hello, first, line, unread }) {
+function Hero({ hello, first, line, unread, now, photoUrl, name, employee }) {
   const insets = useSafeAreaInsets();
-  const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+  const today = now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
   return (
     <LinearGradient colors={GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: 46, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
@@ -30,19 +32,36 @@ function Hero({ hello, first, line, unread }) {
           </View>
           <Text style={{ color: "#d8e8e1", fontWeight: "700", letterSpacing: 1.2, fontSize: 13 }}>STAFFIQUE</Text>
         </View>
-        <Bell count={unread} />
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {/* Employees and managers have no Menu or Alerts tab: the grid opens the menu, the bell the notifications. */}
+          {employee && (
+            <Tap onPress={() => router.navigate("/(tabs)/menu")} scale={0.9} style={hs.heroBtn} accessibilityRole="button" accessibilityLabel="All pages">
+              <Ionicons name="grid-outline" size={21} color="#fff" />
+            </Tap>
+          )}
+          <Bell count={unread} employee={employee} />
+        </View>
       </View>
-      <Text style={{ color: "#a9c7bb", fontSize: 13.5, marginBottom: 4 }}>{today}</Text>
-      <Text style={{ color: "#fff", fontSize: 27, fontWeight: "800", letterSpacing: -0.4 }}>{hello}{first ? `, ${first}` : ""}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        {(!!photoUrl || employee) && (
+          <Tap onPress={employee ? () => router.navigate("/(tabs)/profile") : undefined} disabled={!employee} scale={0.95} style={{ marginRight: 14 }} accessibilityLabel="My profile">
+            <Avatar key={photoUrl || "none"} url={photoUrl} name={name} size={56} />
+          </Tap>
+        )}
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: "#a9c7bb", fontSize: 13.5, marginBottom: 4 }}>{today}</Text>
+          <Text style={{ color: "#fff", fontSize: 27, fontWeight: "800", letterSpacing: -0.4 }}>{hello}{first ? `, ${first}` : ""}</Text>
+        </View>
+      </View>
       {!!line && <Text style={{ color: "#cfe3db", fontSize: 14.5, marginTop: 4 }}>{line}</Text>}
       <View style={{ width: 36, height: 3, borderRadius: 2, backgroundColor: C.gold, marginTop: 14 }} />
     </LinearGradient>
   );
 }
 
-function Bell({ count }) {
+function Bell({ count, employee }) {
   return (
-    <Tap onPress={() => router.navigate("/alerts")} scale={0.9} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" }} accessibilityLabel={`Notifications, ${count} unread`}>
+    <Tap onPress={() => (employee ? router.push("/notifications") : router.navigate("/alerts"))} scale={0.9} style={hs.heroBtn} accessibilityLabel={`Notifications, ${count} unread`}>
       <Ionicons name="notifications-outline" size={22} color="#fff" />
       {count > 0 && (
         <View style={{ position: "absolute", right: 4, top: 2, backgroundColor: "#e5484d", borderRadius: 10, minWidth: 18, paddingHorizontal: 4, alignItems: "center" }}>
@@ -221,6 +240,74 @@ function Holidays({ list }) {
   );
 }
 
+/** Length of today's shift in minutes, or 0 when unknown (used as a soft guide for the week bar). */
+function shiftMinutes(today) {
+  const toMin = (t) => { const [h, m] = String(t || "").split(":").map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null; };
+  const a = toMin(today?.shiftStart), b = toMin(today?.shiftEnd);
+  if (a === null || b === null) return 0;
+  return b > a ? b - a : b + 1440 - a;
+}
+
+/** Hours this week (bar), leave left and the next holiday, side by side. */
+function WeekGlance({ ess }) {
+  const { isEmployee } = useRole();
+  const worked = Number(ess.hoursThisWeek || 0);
+  const goal = (shiftMinutes(ess.today) || 540) * 5;
+  const pct = Math.max(0, Math.min(1, worked / goal));
+  const left = (ess.balances || []).reduce((n, b) => n + Number(b.available || 0), 0);
+  const next = ess.nextHoliday;
+  const nextLabel = next ? (Number(next.daysAway) === 0 ? "Today" : Number(next.daysAway) === 1 ? "Tomorrow" : `In ${next.daysAway} days`) : "";
+  const goLeave = () => (isEmployee ? router.navigate("/(tabs)/leave") : router.push("/my-leave"));
+  return (
+    <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
+      <View style={[hs.mini, { flex: 1.25 }]}>
+        <Text style={s.muted}>This week</Text>
+        <Text style={hs.miniValue}>{formatMinutes(worked)}</Text>
+        <View style={[hs.meter, { marginTop: 8 }]}><View style={[hs.meterFill, { width: `${pct * 100}%`, backgroundColor: C.accent }]} /></View>
+        <Text style={[s.muted, { fontSize: 12, marginTop: 4 }]}>of about {Math.round(goal / 60)}h</Text>
+      </View>
+      <Tap onPress={goLeave} style={[hs.mini, { flex: 1 }]} accessibilityRole="button" accessibilityLabel={`Leave left, ${left} days`}>
+        <Text style={s.muted}>Leave left</Text>
+        <Text style={hs.miniValue}>{Math.round(left * 10) / 10}</Text>
+        <Text style={[s.muted, { fontSize: 12 }]}>{left === 1 ? "day" : "days"}</Text>
+      </Tap>
+      <Tap onPress={isEmployee ? () => router.navigate("/(tabs)/holidays") : undefined} disabled={!isEmployee || !next} style={[hs.mini, { flex: 1 }]}
+        accessibilityRole={isEmployee ? "button" : undefined} accessibilityLabel={next ? `Next holiday, ${next.holidayName}` : "No holiday coming"}>
+        <Text style={s.muted}>Next holiday</Text>
+        {next ? (
+          <>
+            <Text style={hs.miniValue}>{formatDate(next.holidayDate).replace(/ \d{4}$/, "")}</Text>
+            <Text style={[s.muted, { fontSize: 12 }]} numberOfLines={1}>{nextLabel} · {next.holidayName}</Text>
+          </>
+        ) : <Text style={[s.muted, { marginTop: 6 }]}>None soon</Text>}
+      </Tap>
+    </View>
+  );
+}
+
+/** My own requests that are still waiting: leave and attendance corrections. */
+function Waiting({ ess }) {
+  const { isEmployee } = useRole();
+  const leave = Number(ess.pendingRequests || 0);
+  const fixes = Number(ess.pendingCorrections || 0);
+  if (!leave && !fixes) return null;
+  const rows = [
+    leave > 0 && { key: "l", icon: "airplane-outline", text: `${plural(leave, "leave request")} waiting`, go: () => (isEmployee ? router.navigate("/(tabs)/leave") : router.push("/my-leave")) },
+    fixes > 0 && { key: "c", icon: "create-outline", text: `${plural(fixes, "attendance correction")} waiting`, go: () => (isEmployee ? router.navigate("/(tabs)/attendance") : router.push("/my-attendance")) },
+  ].filter(Boolean);
+  return (
+    <Card title="Waiting for approval">
+      {rows.map((r, i) => (
+        <Tap key={r.key} onPress={r.go} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+          <View style={[hs.bannerIcon, { width: 30, height: 30 }]}><Ionicons name={r.icon} size={16} color="#fff" /></View>
+          <Text style={[s.body, { flex: 1, marginLeft: 10, color: C.amber, fontWeight: "600" }]}>{r.text}</Text>
+          <Ionicons name="chevron-forward" size={18} color={C.ink2} />
+        </Tap>
+      ))}
+    </Card>
+  );
+}
+
 /** The person's own day: shortcuts, check in, the month, leave, pay, holidays and recent requests. */
 function MyDay({ ess, month }) {
   const { can } = useSession();
@@ -237,6 +324,8 @@ function MyDay({ ess, month }) {
         </Tap>
       )}
       <TodayCard today={ess.today} />
+      <WeekGlance ess={ess} />
+      <Waiting ess={ess} />
       <MonthGlance month={month} />
       <LastPayslip p={ess.lastPayslip} />
       <LeaveMeters ess={ess} />
@@ -262,6 +351,9 @@ function MyDay({ ess, month }) {
 }
 
 const hs = StyleSheet.create({
+  heroBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" },
+  mini: { backgroundColor: C.card, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: C.line },
+  miniValue: { fontSize: 19, fontWeight: "800", color: C.ink, marginTop: 4, letterSpacing: -0.3 },
   actions: { flexDirection: "row", flexWrap: "wrap", backgroundColor: C.card, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 4, marginBottom: 14, elevation: 4, shadowColor: "#0b2e26", shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
   action: { width: "25%", alignItems: "center", paddingVertical: 6 },
   actionIcon: { width: 50, height: 50, borderRadius: 16, alignItems: "center", justifyContent: "center", marginBottom: 6 },
@@ -377,6 +469,12 @@ function PlatformSummary({ dash, tenants }) {
   );
 }
 
+/** "2026-12-21T13:22:18" (company time, no zone) → a Date with those numbers; the phone clock when missing. */
+function companyNow(serverNow) {
+  const m = String(serverNow || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : new Date();
+}
+
 /** The employee dashboard, or null when this login is not linked to an employee. */
 const essOrNull = () => api.dashboard().catch((e) => { if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null; throw e; });
 
@@ -385,7 +483,7 @@ const thisMonth = () => { const d = new Date(); return api.month(d.getFullYear()
 
 export default function Home() {
   const { user } = useSession();
-  const role = Number(user?.role);
+  const { role, isEmployee } = useRole();
   const { data, error, loading, reload } = useLoad(async () => {
     const unread = api.unreadCount().then((u) => u?.unreadCount || 0).catch(() => 0);
     if (role === 1) {
@@ -401,7 +499,9 @@ export default function Home() {
   }, [role]);
 
 
-  const hour = new Date().getHours();
+  // Greeting and date by company time (the server's clock in today's attendance); the phone clock only as a fallback.
+  const now = companyNow(data?.ess?.today?.serverNow);
+  const hour = now.getHours();
   const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const first = (data?.ess?.employee?.fullName || user?.name || "").split(" ")[0];
   const emp = data?.ess?.employee;
@@ -409,7 +509,8 @@ export default function Home() {
 
   return (
     <Screen onRefresh={reload} refreshing={loading && !!data}
-      header={<Hero hello={hello} first={first} unread={data?.unread || 0}
+      header={<Hero hello={hello} first={first} unread={data?.unread || 0} now={now} employee={isEmployee}
+        photoUrl={data?.ess?.photoUrl} name={emp?.fullName || user?.name}
         line={emp ? [emp.designationName, emp.departmentName].filter(Boolean).join(", ") : role === 1 ? "Platform overview" : company ? "Company overview" : ""} />}>
       <View style={{ marginTop: -40 }} />
       {!!error && <ErrorBox message={error} onRetry={reload} />}
