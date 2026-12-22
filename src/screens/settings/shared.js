@@ -3,7 +3,7 @@ import { ScrollView, Text, View } from "react-native";
 import { Alert } from "../../components/AlertHost";
 import { Ionicons } from "@expo/vector-icons";
 import { WebView } from "react-native-webview";
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { DateTimePickerAndroid } from "../../components/PickerHost";
 import { del, get, post, put } from "../../lib/api";
 import { formatDate, fromIso, toIso } from "../../lib/format";
 import { Button, C, Loading, s, Tap } from "../../components/ui";

@@ -21,30 +21,46 @@ export const GOLD = ["#f6e2ae", "#d4b06a", "#a27d34"];
 
 const TONES = { green: [C.greenSoft, C.accent], amber: [C.amberSoft, C.amber], red: [C.redSoft, C.red], blue: [C.blueSoft, C.blue], gray: [C.graySoft, C.gray], gold: [C.goldSoft, C.goldDeep] };
 
-export const tap = () => { Haptics.selectionAsync().catch(() => {}); };
+/** A short, crisp knock you can feel (stronger than a selection tick, which many Android phones barely play). */
+export const tap = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
 
 const LAYOUT = ["width", "flex", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "margin", "marginTop", "marginBottom", "marginLeft", "marginRight", "marginHorizontal", "marginVertical", "position", "top", "left", "right", "bottom", "zIndex"];
 
 /**
- * Pressable that feels like a button: it sinks a little while pressed and springs back,
- * with a light tap you can feel. `style` may be a function of { pressed }, like Pressable.
+ * Pressable that feels like a button. The moment a finger lands it sinks and dims a little, then
+ * springs back on release with a knock you can feel. The touch area reaches a few points past the
+ * edges. `style` may be a function of { pressed }, like Pressable.
  */
-export const Tap = forwardRef(function Tap({ style, children, onPress, onPressIn, onPressOut, disabled, scale = 0.97, haptic = true, ...rest }, ref) {
-  const v = useRef(new Animated.Value(1)).current;
+export const Tap = forwardRef(function Tap({ style, children, onPress, onPressIn, onPressOut, disabled, scale = 0.95, haptic = true, hitSlop = 8, ...rest }, ref) {
+  const v = useRef(new Animated.Value(0)).current; // 0 = resting, 1 = pressed
+  // Only re-render on press when the style or children actually depend on it (keeps the press instant).
+  const wantsPressed = typeof style === "function" || typeof children === "function";
   const [pressed, setPressed] = useState(false);
-  const to = (n) => Animated.spring(v, { toValue: n, useNativeDriver: true, speed: 40, bounciness: n === 1 ? 6 : 0 }).start();
   const flat = StyleSheet.flatten(typeof style === "function" ? style({ pressed }) : style) || {};
   // Layout stays on the outer view so rows still stretch and line up; the look itself animates.
   const outer = {};
   const inner = {};
   Object.entries(flat).forEach(([k, val]) => { (LAYOUT.includes(k) ? outer : inner)[k] = val; });
   if (outer.flex !== undefined || outer.flexGrow !== undefined) inner.flex = 1;
+  const base = inner.opacity ?? 1;
+  delete inner.opacity;
+
+  const down = () => {
+    v.stopAnimation();
+    Animated.timing(v, { toValue: 1, duration: 70, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  };
+  const up = () => Animated.spring(v, { toValue: 0, useNativeDriver: true, speed: 24, bounciness: 9 }).start();
+
   return (
-    <Pressable ref={ref} disabled={disabled} {...rest} style={outer}
-      onPressIn={(e) => { setPressed(true); to(scale); onPressIn?.(e); }}
-      onPressOut={(e) => { setPressed(false); to(1); onPressOut?.(e); }}
+    <Pressable ref={ref} disabled={disabled} hitSlop={hitSlop} {...rest} style={outer}
+      onPressIn={(e) => { if (wantsPressed) setPressed(true); down(); onPressIn?.(e); }}
+      onPressOut={(e) => { if (wantsPressed) setPressed(false); up(); onPressOut?.(e); }}
+      /* The knock comes with the tap itself, so starting a scroll on a row does not buzz. */
       onPress={onPress ? (e) => { if (haptic) tap(); onPress(e); } : undefined}>
-      <Animated.View style={[inner, { transform: [{ scale: v }] }]}>{typeof children === "function" ? children({ pressed }) : children}</Animated.View>
+      <Animated.View style={[inner, {
+        opacity: v.interpolate({ inputRange: [0, 1], outputRange: [base, base * 0.82] }),
+        transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, scale] }) }],
+      }]}>{typeof children === "function" ? children({ pressed }) : children}</Animated.View>
     </Pressable>
   );
 });

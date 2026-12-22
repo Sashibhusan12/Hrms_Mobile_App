@@ -8,7 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Constants from "expo-constants";
 import { formatDate, formatMinutes, monthName } from "../../../lib/format";
 import { ROLE_NAMES, useSession } from "../../../lib/session";
-import { photoSource, profileApi } from "../../../lib/leaveProfileApi";
+import { photoFileAsync, profileApi } from "../../../lib/leaveProfileApi";
 import { Button, C, Card, ErrorBox, GRADIENT, Loading, Row, Screen, s, Tap, useLoad } from "../../../components/ui";
 import { num } from "../leave/leaveUi";
 import ProfileEditSheet from "./ProfileEditSheet";
@@ -29,11 +29,21 @@ function withUs(joined) {
 }
 
 export function Avatar({ url, name, size = 84, ring = C.gold }) {
-  const [broken, setBroken] = useState(false);
-  const src = !broken && photoSource(url);
+  // The photo is downloaded with the login token and shown from the phone; initials until it is there.
+  // A photo that fails shows initials, but only for that exact file: a new photo is tried again.
+  const [file, setFile] = useState(null);
+  const [brokenUri, setBrokenUri] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setFile(null);
+    photoFileAsync(url).then((u) => { if (live) setFile(u); });
+    return () => { live = false; };
+  }, [url]);
+  const src = file && file !== brokenUri ? { uri: file } : null;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 2.5, borderColor: ring, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-      {src ? <Image source={src} style={{ width: size, height: size }} onError={() => setBroken(true)} accessibilityLabel="Profile photo" />
+      {src ? <Image source={src} style={{ width: size, height: size }} accessibilityLabel="Profile photo"
+          onError={(e) => { console.warn("Photo did not load:", src.uri, e?.nativeEvent?.error); setBrokenUri(src.uri); }} />
         : <Text style={{ color: "#fff", fontSize: size * 0.34, fontWeight: "800" }}>{initials(name)}</Text>}
     </View>
   );
@@ -163,8 +173,16 @@ export default function ProfileView({ inTab = false }) {
     setPhotoBusy(true);
     try {
       const r = await changePhoto(source);
-      if (r) { setData({ ...p, photoUrl: r.photoUrl, photoFromApi: true }); Alert.alert("Photo saved", r.message || "Profile photo updated."); }
-    } catch (e) { Alert.alert("Photo not saved", e.message || "Please try again."); }
+      if (__DEV__) console.log("[photo] upload result", r ? "saved" : "cancelled");
+      if (r) {
+        console.log("Photo upload answer:", JSON.stringify(r));
+        setData({ ...p, photoUrl: r.photoUrl || p.photoUrl, photoFromApi: true });
+        reload(); // fetch the profile again so the photo address is the server's own
+        Alert.alert("Photo saved", r.message || "Profile photo updated.");
+      }
+    } catch (e) {
+      if (__DEV__) console.log("[photo] failed", e?.status, e?.message, String(e?.stack || "").split("\n").slice(0, 3).join(" | "));
+      Alert.alert("Photo not saved", e.message || "Please try again."); }
     finally { setPhotoBusy(false); }
   };
 

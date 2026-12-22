@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Alert } from "../../components/AlertHost";
 import { Ionicons } from "@expo/vector-icons";
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { DateTimePickerAndroid } from "../../components/PickerHost";
 import { get, post, put } from "../../lib/api";
 import { useSession } from "../../lib/session";
 import { fromIso, toIso, formatDate } from "../../lib/format";

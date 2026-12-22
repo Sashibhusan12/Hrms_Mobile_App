@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { Alert } from "../../src/components/AlertHost";
 import { Ionicons } from "@expo/vector-icons";
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { DateTimePickerAndroid } from "../../src/components/PickerHost";
 import { api, get, post } from "../../src/lib/api";
 import { formatDate, fromIso, money, plural, toIso } from "../../src/lib/format";
 import { Badge, Button, C, Card, Empty, ErrorBox, Field, Loading, Screen, s, Tap, useLoad } from "../../src/components/ui";

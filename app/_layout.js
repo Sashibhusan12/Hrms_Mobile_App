@@ -6,6 +6,7 @@ import { SessionProvider } from "../src/lib/session";
 import { C } from "../src/components/ui";
 import AppLock from "../src/components/AppLock";
 import AlertHost from "../src/components/AlertHost";
+import PickerHost from "../src/components/PickerHost";
 
 export default function RootLayout() {
   return (
@@ -100,6 +101,8 @@ export default function RootLayout() {
       <AppLock />
       {/* Branded alerts: every Alert.alert in the app shows here. */}
       <AlertHost />
+      {/* Branded date and time pickers: every DateTimePickerAndroid.open in the app shows here. */}
+      <PickerHost />
       </View>
     </SessionProvider>
   );

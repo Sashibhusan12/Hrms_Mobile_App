@@ -1,10 +1,10 @@
-import React, { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Animated, Easing, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Badge, C, ErrorBox, GRADIENT, GOLD, s, Tap } from "../../../components/ui";
-import { dayLabel, hhmm, hoursText, isoDay, liveMinutes, useServerClock, wallDate } from "./util";
+import { clockText, dayLabel, hhmm, hoursText, isoDay, liveMinutes, liveSeconds, useServerClock, wallDate } from "./util";
 import { findPosition, punchRules, sendPunch } from "./punch";
 import { GreetingTop, HeroButton } from "../../../components/GreetingHero";
 import ConfirmDialog from "../../../components/ConfirmDialog";
@@ -30,6 +30,9 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
   const done = !open && !rules.multipleSessions && sessions.length > 0;
   const needEnroll = rules.faceRequired && today && !today.faceEnrolled;
   const worked = liveMinutes(today, now);
+  const workedSecs = liveSeconds(today, now);
+  const sinceOpen = wallDate(today?.runningSince || open?.checkIn);
+  const sessionSecs = sinceOpen ? Math.max(0, (now - sinceOpen) / 1000) : 0;
   const todayIso = isoDay(today?.serverNow) || isoDay(today?.date);
 
   const punch = async (kind) => {
@@ -130,8 +133,18 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
             {!!problem && <View style={{ alignSelf: "stretch", marginTop: 14 }}><ErrorBox message={problem} /></View>}
             {needEnroll && <Text style={[s.muted, { marginTop: 10, textAlign: "center" }]}>Before your first check-in, take one photo of your face.</Text>}
 
+            {/* Checked in: a live timer that ticks every second. */}
+            {open && (
+              <View style={st.running} accessibilityLiveRegion="none" accessibilityLabel={`Running, ${clockText(sessionSecs)} in this session`}>
+                <LiveDot />
+                <Text style={st.runningLabel}>RUNNING</Text>
+                <Text style={st.runningClock}>{clockText(sessionSecs)}</Text>
+                <Text style={st.runningSince}>since {hhmm(open.checkIn)}</Text>
+              </View>
+            )}
+
             <View style={{ flexDirection: "row", alignSelf: "stretch", marginTop: 18 }}>
-              <Stat value={hoursText(worked)} label="Worked today" color={open ? C.accent : C.ink} />
+              <Stat value={open ? clockText(workedSecs) : hoursText(worked)} label="Worked today" color={open ? C.accent : C.ink} />
               <Stat value={String(sessions.length)} label="Sessions" border />
               <Stat value={today.lateMinutes ? `${today.lateMinutes}m` : "—"} label="Late" color={today.lateMinutes ? C.amber : C.ink} />
             </View>
@@ -165,6 +178,33 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
     </View>
   );
 }
+
+/** A green dot that softly pulses while the timer runs. */
+function LiveDot() {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(a, { toValue: 1, duration: 900, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [a]);
+  return (
+    <View style={{ width: 12, height: 12, alignItems: "center", justifyContent: "center", marginRight: 8 }}>
+      <Animated.View style={{ position: "absolute", width: 12, height: 12, borderRadius: 6, backgroundColor: "#22c55e",
+        opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 2.4] }) }] }} />
+      <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: "#16a34a" }} />
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  running: { flexDirection: "row", alignItems: "center", alignSelf: "stretch", marginTop: 16, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, backgroundColor: "#eaf6ef", borderWidth: 1, borderColor: "rgba(22,163,74,0.25)" },
+  runningLabel: { fontSize: 11.5, fontWeight: "800", color: "#15803d", letterSpacing: 1.2 },
+  runningClock: { flex: 1, textAlign: "center", fontSize: 24, fontWeight: "800", color: C.brand, letterSpacing: 0.5, fontVariant: ["tabular-nums"] },
+  runningSince: { fontSize: 12, color: C.ink2, fontWeight: "600" },
+});
 
 const Stat = ({ value, label, color = C.ink, border }) => (
   <View style={[{ flex: 1, alignItems: "center" }, border && { borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.line }]}>

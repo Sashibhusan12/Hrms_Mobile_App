@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { DateTimePickerAndroid } from "../../../components/PickerHost";
 import { formatDate, fromIso, toIso } from "../../../lib/format";
 import { leaveApi } from "../../../lib/leaveProfileApi";
 import { Button, C, ErrorBox, Field, s, Tap } from "../../../components/ui";

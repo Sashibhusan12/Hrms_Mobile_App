@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { Alert } from "../src/components/AlertHost";
 import { router, useLocalSearchParams } from "expo-router";
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { DateTimePickerAndroid } from "../src/components/PickerHost";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "../src/lib/api";
 import { formatDate, fromIso, plural, toIso } from "../src/lib/format";

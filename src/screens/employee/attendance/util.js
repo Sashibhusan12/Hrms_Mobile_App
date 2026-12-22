@@ -102,6 +102,22 @@ export function liveMinutes(today, now) {
   return Math.max(total, legacy);
 }
 
+/** Seconds worked today, ticking while a session is open (for the live HH:MM:SS timer). */
+export function liveSeconds(today, now) {
+  if (!today) return 0;
+  const start = wallDate(today.runningSince);
+  const running = start ? Math.max(0, Math.floor((now - start) / 1000)) : 0;
+  const total = (Number(today.workedMinutes) || 0) * 60 + running;
+  const legacy = (today.sessions || []).length === 0 ? (Number(today.workMinutes) || 0) * 60 : 0;
+  return Math.max(total, legacy);
+}
+
+/** 7265 → "02:01:05". */
+export const clockText = (secs) => {
+  const s = Math.max(0, Math.floor(secs));
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+};
+
 /** UI hint only (the API does the real checks): HR roles 1-3, and managers (role 5) may review. */
 export function useRoleFlags() {
   const { user } = useSession();

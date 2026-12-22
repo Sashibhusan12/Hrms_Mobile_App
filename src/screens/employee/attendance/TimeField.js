@@ -1,7 +1,7 @@
 import React from "react";
 import { Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+import { DateTimePickerAndroid } from "../../../components/PickerHost";
 import { C, s, Tap } from "../../../components/ui";
 
 const pad = (n) => String(n).padStart(2, "0");

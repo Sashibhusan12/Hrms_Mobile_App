@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Dialog } from "./ConfirmDialog";
 
 /**
@@ -75,18 +75,34 @@ export default function AlertHost() {
     return () => { push = null; };
   }, []);
 
-  // Show the next alert once the last one has gone.
-  useEffect(() => { if (current && !visible) setVisible(true); }, [current, visible]);
+  // Open each alert exactly once, when it reaches the front of the queue (not again while it is closing).
+  const openedFor = useRef(null);
+  const closing = useRef(null);
+  useEffect(() => {
+    if (current && openedFor.current !== current) {
+      openedFor.current = current;
+      setVisible(true);
+    }
+  }, [current]);
+
+  // Take the closed alert off the queue (once), so the next one can show.
+  const next = (item) => {
+    if (closing.current !== item) return;
+    closing.current = null;
+    setQueue((q) => (q[0] === item ? q.slice(1) : q));
+  };
 
   if (!current) return null;
   const buttons = Array.isArray(current.buttons) ? current.buttons.filter(Boolean) : [];
   const { tone, icon } = look(current.title, current.message, buttons);
 
-  let done = false;
   const close = (b) => {
-    if (done || !visible) return; // a second tap while it closes
-    done = true;
+    if (closing.current === current || !visible) return; // a second tap while it closes
+    const item = current;
+    closing.current = item;
     setVisible(false);
+    // After the close animation; the timer is a backstop in case the animation is interrupted.
+    setTimeout(() => next(item), 400);
     try { b?.onPress?.(); } catch (e) { console.warn(e); }
   };
   const dismiss = () => {
@@ -105,7 +121,7 @@ export default function AlertHost() {
       message={current.message}
       buttons={toButtons(buttons, close)}
       onDismiss={dismiss}
-      onHidden={() => setQueue((q) => q.slice(1))}
+      onHidden={() => next(current)}
     />
   );
 }
