@@ -41,9 +41,9 @@ export default function RootLayout() {
         <Stack.Screen name="employee/[id]" options={{ title: "Employee" }} />
         <Stack.Screen name="chat/index" options={{ title: "Chat" }} />
         <Stack.Screen name="chat/[id]" options={{ title: "Chat" }} />
-        <Stack.Screen name="meetings/index" options={{ title: "Meetings" }} />
-        <Stack.Screen name="meetings/[id]" options={{ title: "Meeting" }} />
-        <Stack.Screen name="meetings/new" options={{ title: "New meeting" }} />
+        <Stack.Screen name="meetings/index" options={{ title: "Meetings", headerShown: false }} />
+        <Stack.Screen name="meetings/[id]" options={{ title: "Meeting", headerShown: false }} />
+        <Stack.Screen name="meetings/new" options={{ title: "New meeting", headerShown: false }} />
         <Stack.Screen name="ai-tools" options={{ title: "AI Tools" }} />
         <Stack.Screen name="payroll/structures" options={{ title: "Salary structures" }} />
         <Stack.Screen name="payroll/runs/index" options={{ title: "Payroll runs" }} />
