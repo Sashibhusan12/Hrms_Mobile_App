@@ -1,7 +1,5 @@
 import { AppState, Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
-import * as TaskManager from "expo-task-manager";
-import * as BackgroundTask from "expo-background-task";
 import { get, setServer, setToken } from "./api";
 import { showPhoneNotification } from "./notify";
 import { pushActive } from "./push";
@@ -78,21 +76,34 @@ async function checkOnce() {
   await markSeen({ notesAt, chatsAt });
 }
 
+// The native parts load inside try: if they fail on a phone, only the background check is off —
+// the app itself always opens.
+let TaskManager = null;
+let BackgroundTask = null;
+try {
+  TaskManager = require("expo-task-manager");
+  BackgroundTask = require("expo-background-task");
+} catch (e) {
+  if (__DEV__) console.warn("[background] not available:", e?.message);
+  TaskManager = null;
+  BackgroundTask = null;
+}
+
 // Defined when the app's code first loads, so Android can run it with no screen open.
 try {
-TaskManager.defineTask(BG_TASK, async () => {
-  try {
-    await checkOnce();
-    return BackgroundTask.BackgroundTaskResult.Success;
-  } catch {
-    return BackgroundTask.BackgroundTaskResult.Failed;
-  }
-});
-} catch { /* task manager missing (web or Expo Go): the open-app check still works */ }
+  TaskManager?.defineTask(BG_TASK, async () => {
+    try {
+      await checkOnce();
+      return BackgroundTask.BackgroundTaskResult.Success;
+    } catch {
+      return BackgroundTask.BackgroundTaskResult.Failed;
+    }
+  });
+} catch (e) { if (__DEV__) console.warn("[background] defineTask failed:", e?.message); }
 
 /** Turn the background check on (after sign-in). Safe to call many times. */
 export async function startBackgroundCheck() {
-  if (Platform.OS !== "android") return;
+  if (Platform.OS !== "android" || !TaskManager || !BackgroundTask) return;
   try {
     if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available) return;
     if (!(await TaskManager.isTaskRegisteredAsync(BG_TASK))) await BackgroundTask.registerTaskAsync(BG_TASK, { minimumInterval: 15 });
@@ -102,7 +113,7 @@ export async function startBackgroundCheck() {
 /** Turn it off (sign-out). */
 export async function stopBackgroundCheck() {
   try {
-    if (await TaskManager.isTaskRegisteredAsync(BG_TASK)) await BackgroundTask.unregisterTaskAsync(BG_TASK);
+    if (TaskManager && BackgroundTask && (await TaskManager.isTaskRegisteredAsync(BG_TASK))) await BackgroundTask.unregisterTaskAsync(BG_TASK);
     await SecureStore.deleteItemAsync(MARK);
   } catch { /* nothing to stop */ }
 }

@@ -1,7 +1,7 @@
 import React from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { SessionProvider } from "../src/lib/session";
 import { C } from "../src/components/ui";
 import AppLock from "../src/components/AppLock";
@@ -10,6 +10,26 @@ import PickerHost from "../src/components/PickerHost";
 import NotifyHost from "../src/components/NotifyHost";
 // Defines the background check when the app's code loads, so Android can run it while the app is closed.
 import "../src/lib/backgroundCheck";
+
+/**
+ * If a screen crashes, show what happened with a "Try again" button instead of closing the app.
+ * (Expo Router uses this export for every screen under this layout.)
+ */
+export function ErrorBoundary({ error, retry }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: "center", padding: 24 }}>
+      <Text style={{ fontSize: 22, fontWeight: "800", color: C.ink, textAlign: "center" }}>Something went wrong</Text>
+      <Text style={{ fontSize: 14, color: C.ink2, textAlign: "center", marginTop: 8 }}>Please try again. If it keeps happening, send this message to support:</Text>
+      <Text selectable style={{ marginTop: 14, padding: 12, borderRadius: 12, backgroundColor: C.redSoft, color: C.red, fontSize: 13 }}>
+        {String(error?.message || error || "Unknown error").slice(0, 600)}
+      </Text>
+      <Text onPress={retry} accessibilityRole="button"
+        style={{ marginTop: 18, alignSelf: "center", backgroundColor: C.brand, color: "#fff", fontWeight: "800", fontSize: 16, paddingHorizontal: 28, paddingVertical: 13, borderRadius: 14, overflow: "hidden" }}>
+        Try again
+      </Text>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   return (
