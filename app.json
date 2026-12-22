@@ -41,6 +41,12 @@
       ],
       "expo-secure-store",
       [
+        "expo-notifications",
+        {
+          "color": "#1d7356"
+        }
+      ],
+      [
         "expo-local-authentication",
         {
           "faceIDPermission": "Staffique uses Face ID to sign you in."

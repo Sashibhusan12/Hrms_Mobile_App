@@ -7,6 +7,7 @@ import { C } from "../src/components/ui";
 import AppLock from "../src/components/AppLock";
 import AlertHost from "../src/components/AlertHost";
 import PickerHost from "../src/components/PickerHost";
+import NotifyHost from "../src/components/NotifyHost";
 
 export default function RootLayout() {
   return (
@@ -26,7 +27,7 @@ export default function RootLayout() {
         <Stack.Screen name="payslip/[id]" options={{ title: "Payslip" }} />
         <Stack.Screen name="assistant" options={{ title: "HR Assistant" }} />
         <Stack.Screen name="team" options={{ title: "My team" }} />
-        <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+        <Stack.Screen name="notifications" options={{ title: "Notifications", headerShown: false }} />
         <Stack.Screen name="announcements" options={{ title: "Announcements" }} />
         <Stack.Screen name="my-profile" options={{ title: "My profile" }} />
         <Stack.Screen name="my-attendance" options={{ title: "My attendance" }} />
@@ -97,6 +98,8 @@ export default function RootLayout() {
         <Stack.Screen name="platform/profile" options={{ title: "Profile" }} />
         <Stack.Screen name="platform/settings" options={{ title: "Settings" }} />
       </Stack>
+      {/* New notifications and chat messages: WhatsApp-style banner and phone notifications. */}
+      <NotifyHost />
       {/* Fingerprint lock over every screen, when fingerprint sign-in is on. */}
       <AppLock />
       {/* Branded alerts: every Alert.alert in the app shows here. */}
