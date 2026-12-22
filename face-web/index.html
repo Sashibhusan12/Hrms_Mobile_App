@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#fff">
+<script src="face-api.js"></script>
+<script src="models.js"></script>
+<script>
+// Measures one face in a photo and sends back the same 128-number signature the website makes.
+// The server does the matching. Nothing here leaves the phone except through the app.
+(function () {
+  var send = function (o) { window.ReactNativeWebView.postMessage(JSON.stringify(o)); };
+  var ready = null;
+
+  function load() {
+    if (ready) return ready;
+    ready = (async function () {
+      try { await faceapi.tf.setBackend("webgl"); } catch (e) { await faceapi.tf.setBackend("cpu"); }
+      await faceapi.tf.ready();
+      var nets = { tiny_face_detector_model: faceapi.nets.tinyFaceDetector, face_landmark_68_model: faceapi.nets.faceLandmark68Net, face_recognition_model: faceapi.nets.faceRecognitionNet };
+      Object.keys(nets).forEach(function (name) {
+        var m = window.FACE_MODELS[name];
+        var bin = atob(m.data), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        nets[name].loadFromWeightMap(faceapi.tf.io.decodeWeights(bytes.buffer, m.specs));
+      });
+      window.FACE_MODELS = null;
+      return true;
+    })();
+    ready.catch(function () { ready = null; });
+    return ready;
+  }
+
+  window.measureFace = async function (id, base64) {
+    try {
+      await load();
+      var img = new Image();
+      img.src = "data:image/jpeg;base64," + base64;
+      await img.decode();
+      // Same size and quality as the website's snapshot.
+      var scale = Math.min(1, 640 / img.width);
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      var options = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+      var faces = await faceapi.detectAllFaces(canvas, options).withFaceLandmarks().withFaceDescriptors();
+      if (faces.length === 0) return send({ id: id, error: "No face found. Look straight at the camera in good light." });
+      if (faces.length > 1) return send({ id: id, error: "More than one face in the photo. Only you should be in it." });
+      var box = faces[0].detection.box;
+      if (box.width < canvas.width * 0.18) return send({ id: id, error: "Move closer to the camera." });
+
+      var small = document.createElement("canvas");
+      var s2 = Math.min(1, 480 / canvas.width);
+      small.width = Math.round(canvas.width * s2);
+      small.height = Math.round(canvas.height * s2);
+      small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+      send({ id: id, descriptor: Array.from(faces[0].descriptor), photo: small.toDataURL("image/jpeg", 0.8) });
+    } catch (e) {
+      send({ id: id, error: "The face check couldn't run on this phone. " + (e && e.message ? e.message : "") });
+    }
+  };
+
+  load().then(function () { send({ ready: true }); }, function (e) { send({ ready: false, error: String(e && e.message || e) }); });
+})();
+</script>
+</body>
+</html>
