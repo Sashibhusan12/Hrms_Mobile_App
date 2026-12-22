@@ -50,3 +50,6 @@ build.log
 *.apk
 
 Staffique-dev.apk
+
+# Firebase app config for push (add your own; not committed)
+google-services.json

@@ -8,10 +8,20 @@ import { api, get } from "../lib/api";
 import { useSession } from "../lib/session";
 import { openPath } from "../lib/menus";
 import { askNotifyPermission, lookOf, setupNotifications, showPhoneNotification } from "../lib/notify";
+import { pushActive, registerPush } from "../lib/push";
 import { C, tap, Tap } from "./ui";
 
 const EVERY = 15000; // how often to look for something new
 const SHOW_FOR = 5000; // how long the banner stays
+const SAME_FOR = 60000; // the same item is not shown twice within this time (push + check)
+
+/** Taps already handled (the start-up check and the listener can both see the same tap). */
+const handledTaps = new Set();
+function openResponse(r) {
+  const id = r?.notification?.request?.identifier;
+  if (id) { if (handledTaps.has(id)) return; handledTaps.add(id); }
+  openTarget(r?.notification?.request?.content?.data);
+}
 
 /** Opens what a notification is about. */
 function openTarget(data) {
@@ -43,18 +53,53 @@ export default function NotifyHost() {
   useEffect(() => { setupNotifications(); }, []);
 
   // Ask for phone notifications once someone is signed in.
-  useEffect(() => { if (token) askNotifyPermission(); }, [token]);
+  // With server push on, the API sends phone notifications (also when the app is closed).
+  useEffect(() => { if (token) askNotifyPermission().then(() => registerPush()); }, [token]);
+
+  // The app was closed and started by tapping a notification: open it once signed in.
+  const startHandled = useRef(false);
+  useEffect(() => {
+    if (!token || startHandled.current) return;
+    startHandled.current = true;
+    Notifications.getLastNotificationResponseAsync().then((r) => {
+      if (!r?.notification?.request?.content?.data) return;
+      try { Notifications.clearLastNotificationResponse(); } catch { /* older phones */ }
+      setTimeout(() => openResponse(r), 600); // let the first screen mount
+    }).catch(() => {});
+  }, [token]);
 
   // Tapping a phone notification opens what it is about.
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => openTarget(r?.notification?.request?.content?.data));
+    const sub = Notifications.addNotificationResponseReceivedListener(openResponse);
     return () => sub.remove();
   }, []);
 
-  const announce = useCallback((item) => {
-    showPhoneNotification({ title: item.title, body: item.body, data: item.data, channel: item.kind === "chat" ? "chat" : "alerts" });
+  const recent = useRef(new Map()); // key → when it was last shown
+  const announce = useCallback((item, { phone = true } = {}) => {
+    const now = Date.now();
+    // Chats: each new message may show, but not twice for one message (push and check arrive close together).
+    if (now - (recent.current.get(item.key) || 0) < (item.kind === "chat" ? 20000 : SAME_FOR)) return;
+    recent.current.set(item.key, now);
+    // With server push, the phone notification already came from the API.
+    if (phone && !pushActive()) showPhoneNotification({ title: item.title, body: item.body, data: item.data, channel: item.kind === "chat" ? "chat" : "alerts" });
     if (AppState.currentState === "active") setQueue((q) => [...q.filter((x) => x.key !== item.key), item].slice(-5));
   }, []);
+
+  // A server push while the app is open: show the banner at once (the phone only lists it).
+  useEffect(() => {
+    const sub = Notifications.addNotificationReceivedListener((n) => {
+      const c = n?.request?.content || {};
+      const d = c.data || {};
+      if (!d.notificationId && !d.conversationId) return; // the app's own local notifications
+      if (d.conversationId && here.current === `/chat/${d.conversationId}`) return;
+      if (d.notificationId) seen.current.notes?.add(d.notificationId);
+      announce({
+        key: d.conversationId ? `c${d.conversationId}` : `n${d.notificationId}`, kind: d.conversationId ? "chat" : "note",
+        type: d.type || (d.conversationId ? "chat" : ""), title: c.title || d.title || "Staffique", body: c.body || "", data: d,
+      }, { phone: false });
+    });
+    return () => sub.remove();
+  }, [announce]);
 
   useEffect(() => {
     seen.current = { notes: null, chats: null };
