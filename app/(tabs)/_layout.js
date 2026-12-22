@@ -69,7 +69,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="leave" options={{ title: "Leave", tabBarIcon: icon("calendar"), headerShown: false, ...only(staff) }} />
       <Tabs.Screen name="holidays" options={{ title: "Holidays", tabBarIcon: icon("sunny"), headerShown: false, ...only(staff) }} />
       <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: icon("person-circle"), headerShown: false, ...only(staff) }} />
-      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarIcon: icon("grid"), ...only(!staff) }} />
+      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarIcon: icon("grid"), headerShown: false, ...only(!staff) }} />
       <Tabs.Screen name="alerts" options={{ title: "Alerts", tabBarIcon: icon("notifications"), ...only(!staff) }} />
       <Tabs.Screen name="more" options={{ title: "Me", tabBarIcon: icon("person-circle"), ...only(!staff) }} />
     </Tabs>

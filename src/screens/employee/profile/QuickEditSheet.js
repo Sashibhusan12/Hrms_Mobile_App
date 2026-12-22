@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { errorList, profileApi } from "../../../lib/leaveProfileApi";
@@ -58,7 +58,7 @@ export default function QuickEditSheet({ profile, field, onClose, onSaved }) {
       <Animated.View style={[st.backdrop, { opacity: anim }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
       </Animated.View>
-      <KeyboardAvoidingView behavior="padding" style={st.bottom} pointerEvents="box-none">
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={st.bottom} pointerEvents="box-none">
         <Animated.View style={[st.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 8, transform: [{ translateY: lift }] }]} accessibilityViewIsModal>
           <View style={st.grab} />
           <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 18 }}>

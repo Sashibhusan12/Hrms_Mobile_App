@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -67,7 +67,7 @@ export default function CompOffSheet({ visible, onClose, onDone }) {
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
       </Animated.View>
       {/* The sheet rides up with the keyboard so the reason box and Send stay in view. */}
-      <KeyboardAvoidingView behavior="padding" style={st.bottom} pointerEvents="box-none">
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={st.bottom} pointerEvents="box-none">
         <Animated.View style={[st.sheet, { maxHeight: height - insets.top - 12, transform: [{ translateY: lift }] }]} accessibilityViewIsModal>
           <LinearGradient colors={GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.head}>
             <View style={st.grab} />
