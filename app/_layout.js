@@ -1,13 +1,17 @@
 import React from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { View } from "react-native";
 import { SessionProvider } from "../src/lib/session";
 import { C } from "../src/components/ui";
+import AppLock from "../src/components/AppLock";
+import AlertHost from "../src/components/AlertHost";
 
 export default function RootLayout() {
   return (
     <SessionProvider>
       <StatusBar style="light" />
+      <View style={{ flex: 1 }}>
       <Stack screenOptions={{
         headerStyle: { backgroundColor: C.brand }, headerTintColor: "#fff", headerTitleStyle: { fontWeight: "700", fontSize: 18 }, headerShadowVisible: false,
         contentStyle: { backgroundColor: C.bg }, animation: "slide_from_right", animationDuration: 260, gestureEnabled: true,
@@ -92,6 +96,11 @@ export default function RootLayout() {
         <Stack.Screen name="platform/profile" options={{ title: "Profile" }} />
         <Stack.Screen name="platform/settings" options={{ title: "Settings" }} />
       </Stack>
+      {/* Fingerprint lock over every screen, when fingerprint sign-in is on. */}
+      <AppLock />
+      {/* Branded alerts: every Alert.alert in the app shows here. */}
+      <AlertHost />
+      </View>
     </SessionProvider>
   );
 }

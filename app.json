@@ -41,6 +41,12 @@
       ],
       "expo-secure-store",
       [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Staffique uses Face ID to sign you in."
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

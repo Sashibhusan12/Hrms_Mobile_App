@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Alert } from "../../src/components/AlertHost";
 import { router } from "expo-router";
 import { get, post, put } from "../../src/lib/api";
 import { formatDate } from "../../src/lib/format";

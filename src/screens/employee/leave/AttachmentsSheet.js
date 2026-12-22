@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
+import { Alert } from "../../../components/AlertHost";
 import { Ionicons } from "@expo/vector-icons";
 import { formatDate } from "../../../lib/format";
 import { leaveApi, LEAVE_FILE_COUNT } from "../../../lib/leaveProfileApi";

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Alert } from "../../src/components/AlertHost";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { del, get, post, put } from "../../src/lib/api";

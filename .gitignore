@@ -48,3 +48,5 @@ face-web/models.js
 # Build output
 build.log
 *.apk
+
+Staffique-dev.apk

@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Image, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert } from "../src/components/AlertHost";
 import { Redirect, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "../src/lib/session";
 import { api } from "../src/lib/api";
+import { canUseFingerprint, fingerprintEmail, turnOffFingerprint, turnOnFingerprint, unlockWithFingerprint } from "../src/lib/fingerprint";
 import { Button, C, ErrorBox, FadeIn, GRADIENT, s, Tap } from "../src/components/ui";
 
 /**
@@ -120,6 +122,13 @@ export default function Login() {
   const [lock, setLock] = useState(null); // { until: ms, message, kind: "locked" | "limit" }
   const [lockLeft, setLockLeft] = useState(0); // seconds
   const codeRef = useRef(null);
+  const [bio, setBio] = useState({ ready: false, email: "" }); // fingerprint sign-in: phone can do it + saved email
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([canUseFingerprint(), fingerprintEmail()]).then(([ready, saved]) => { if (live) setBio({ ready, email: saved }); });
+    return () => { live = false; };
+  }, []);
 
   useEffect(() => {
     if (wait <= 0) return undefined;
@@ -141,7 +150,7 @@ export default function Login() {
   }, [lock]);
   const locked = lockLeft > 0;
 
-  if (user) return <Redirect href="/home" />;
+  if (user) return <Redirect href="/" />;
 
   const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
   const go = (v) => { setError(""); setInfo(""); setView(v); };
@@ -170,8 +179,43 @@ export default function Login() {
     if (locked) return;
     if (!validEmail(email) || !password) { setError("Enter your work email and password."); return; }
     setBusy(true); setError("");
-    try { await signIn(email, password); router.replace("/home"); }
+    try {
+      await signIn(email, password);
+      await offerFingerprint(email, password);
+      router.replace("/");
+    }
     catch (e) { failed(e); }
+    finally { setBusy(false); }
+  };
+
+  /** After a password sign-in: keep the saved password fresh, or offer to turn fingerprint sign-in on. */
+  const offerFingerprint = async (mail, pw) => {
+    if (!(await canUseFingerprint())) return;
+    const saved = await fingerprintEmail();
+    if (saved && saved.toLowerCase() === mail.trim().toLowerCase()) { await turnOnFingerprint(mail, pw); return; }
+    Alert.alert("Use fingerprint next time?", "Sign in and open the app with your fingerprint instead of typing your password.", [
+      { text: "Not now", style: "cancel" },
+      { text: "Turn on", onPress: () => { turnOnFingerprint(mail, pw).catch(() => {}); } },
+    ]);
+  };
+
+  const fingerprintSignIn = async () => {
+    if (locked || busy) return;
+    setError(""); setInfo("");
+    let cred = null;
+    try { cred = await unlockWithFingerprint(); } catch { setError("Fingerprint did not work. Sign in with your password."); return; }
+    if (!cred) return; // cancelled
+    setBusy(true);
+    try { await signIn(cred.email, cred.password); router.replace("/"); }
+    catch (e) {
+      if (e.status === 400 && !e.code) {
+        // The saved password no longer works (it was changed): turn fingerprint off.
+        await turnOffFingerprint();
+        setBio((b) => ({ ...b, email: "" }));
+        setEmail(cred.email);
+        setError("Your password has changed. Sign in with your new password, then turn fingerprint on again.");
+      } else failed(e);
+    }
     finally { setBusy(false); }
   };
 
@@ -192,7 +236,7 @@ export default function Login() {
     if (locked) return;
     if (value.length !== 6) { setError("Enter the 6-digit code from the email."); return; }
     setBusy(true); setError("");
-    try { await signInWithCode(email, value); router.replace("/home"); }
+    try { await signInWithCode(email, value); router.replace("/"); }
     catch (e) { setCode(""); failed(e); }
     finally { setBusy(false); }
   };
@@ -280,6 +324,16 @@ export default function Login() {
                           </Tap>
                         )} />
                       <Button title="Sign in" onPress={submitPassword} loading={busy} disabled={locked} style={{ marginTop: 8 }} icon={!busy && <Ionicons name="arrow-forward-circle" size={20} color="#fff" />} />
+                      {bio.ready && !!bio.email && (
+                        <Tap onPress={fingerprintSignIn} disabled={locked || busy} accessibilityRole="button" accessibilityLabel={`Sign in with fingerprint as ${bio.email}`}
+                          style={{ marginTop: 14, alignItems: "center", gap: 6 }}>
+                          <View style={{ width: 62, height: 62, borderRadius: 31, borderWidth: 1.5, borderColor: C.gold, backgroundColor: C.goldSoft, alignItems: "center", justifyContent: "center" }}>
+                            <Ionicons name="finger-print" size={34} color={C.goldDeep} />
+                          </View>
+                          <Text style={{ color: C.brand, fontWeight: "700" }}>Sign in with fingerprint</Text>
+                          <Text style={{ color: "#7d8c87", fontSize: 12.5 }} numberOfLines={1}>{bio.email}</Text>
+                        </Tap>
+                      )}
                     </>
                   ) : !codeSent ? (
                     <>

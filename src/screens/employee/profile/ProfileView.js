@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { ActivityIndicator, Alert, Image, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
+import { Alert } from "../../../components/AlertHost";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,6 +13,7 @@ import { Button, C, Card, ErrorBox, GRADIENT, Loading, Row, Screen, s, Tap, useL
 import { num } from "../leave/leaveUi";
 import ProfileEditSheet from "./ProfileEditSheet";
 import { changePhoto } from "./photo";
+import { canUseFingerprint, fingerprintEmail, turnOffFingerprint } from "../../../lib/fingerprint";
 
 const initials = (name) => (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 const dash = (v) => (v === null || v === undefined || v === "" ? "—" : String(v));
@@ -92,10 +94,29 @@ function LinkItem({ icon, label, hint, onPress, danger }) {
   );
 }
 
+/** Fingerprint sign-in on/off. It is turned on after a password sign-in (the password is needed once). */
+function FingerprintRow() {
+  const [st, setSt] = useState(null); // { ready, email }
+  useEffect(() => {
+    let live = true;
+    Promise.all([canUseFingerprint(), fingerprintEmail()]).then(([ready, email]) => { if (live) setSt({ ready, email }); });
+    return () => { live = false; };
+  }, []);
+  if (!st?.ready) return null;
+  if (!st.email) {
+    return <LinkItem icon="finger-print-outline" label="Fingerprint sign-in: off" hint="To turn it on, sign out and sign in with your password once." onPress={() => {}} />;
+  }
+  const off = () => Alert.alert("Turn off fingerprint sign-in?", "You will sign in with your password, and the app will no longer lock.", [
+    { text: "Keep it", style: "cancel" },
+    { text: "Turn off", style: "destructive", onPress: async () => { await turnOffFingerprint(); setSt((v) => ({ ...v, email: "" })); } },
+  ]);
+  return <LinkItem icon="finger-print-outline" label="Fingerprint sign-in: on" hint="Also locks the app when you open it. Tap to turn it off." onPress={off} />;
+}
+
 /** Payslips, alerts, the full menu, server and sign out — the bottom bar of employees has no Menu, Alerts or Me tab. */
 function Links() {
   const { user, signOut, server, website, can } = useSession();
-  const out = () => Alert.alert("Sign out?", "You will need your password to sign in again.", [
+  const out = () => Alert.alert("Sign out?", "You can sign in again with your password (or fingerprint, if it is on).", [
     { text: "Stay", style: "cancel" },
     { text: "Sign out", style: "destructive", onPress: async () => { await signOut(); router.replace("/login"); } },
   ]);
@@ -111,6 +132,7 @@ function Links() {
           <Text style={[s.body, { fontWeight: "700" }]}>{user?.name || "Signed in"}</Text>
           <Text style={s.muted}>{user?.email}{user?.email ? " · " : ""}{ROLE_NAMES[user?.role] || "User"}</Text>
         </View>
+        <FingerprintRow />
         <LinkItem icon="server-outline" label="Server address" hint={website && website !== server ? `${server}\nWebsite: ${website}` : server} onPress={() => router.push("/server")} />
         <LinkItem icon="log-out-outline" label="Sign out" danger onPress={out} />
       </Card>

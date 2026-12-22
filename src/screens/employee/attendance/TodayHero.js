@@ -1,11 +1,13 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Badge, C, ErrorBox, GRADIENT, GOLD, s, Tap } from "../../../components/ui";
 import { dayLabel, hhmm, hoursText, isoDay, liveMinutes, useServerClock, wallDate } from "./util";
 import { findPosition, punchRules, sendPunch } from "./punch";
+import { GreetingTop, HeroButton } from "../../../components/GreetingHero";
+import ConfirmDialog from "../../../components/ConfirmDialog";
 
 const pad = (n) => String(n).padStart(2, "0");
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -15,10 +17,11 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
  * Top of the Attendance screen: the company-time clock, today's status, the big Check in / Check out
  * button, running hours and today's sessions. Face and location are asked only when the company needs them.
  */
-export default function TodayHero({ today, error, onReload, onExport, title, topInset = 0 }) {
+export default function TodayHero({ today, error, onReload, onExport, title, topInset = 0, greeting }) {
   const now = useServerClock(today?.serverNow);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
+  const [confirmOut, setConfirmOut] = useState(false);
 
   const rules = punchRules(today);
   const sessions = today?.sessions || [];
@@ -46,12 +49,8 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
   const press = () => {
     if (!today || busy) return;
     if (needEnroll) { router.push({ pathname: "/checkin", params: { mode: "enroll" } }); return; }
-    if (open) {
-      Alert.alert("Check out now?", `You are checked in since ${hhmm(open.checkIn)}.`, [
-        { text: "Not now", style: "cancel" },
-        { text: "Check out", onPress: () => punch("out") },
-      ]);
-    } else punch("in");
+    if (open) setConfirmOut(true);
+    else punch("in");
   };
 
   let pill = ["Not checked in yet", C.graySoft, C.gray];
@@ -68,6 +67,10 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
     <View>
       <LinearGradient colors={GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
         style={{ paddingTop: topInset + 14, paddingHorizontal: 20, paddingBottom: 66, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
+        {/* On the tab: the same greeting header as Home ("Good morning, Deepak"), with Export as a top button. */}
+        {greeting ? (
+          <GreetingTop {...greeting} extra={onExport ? <HeroButton icon="download-outline" label="Export" onPress={onExport} /> : null} />
+        ) : (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 40 }}>
           <Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }}>{title || ""}</Text>
           {onExport && (
@@ -78,12 +81,13 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
             </Tap>
           )}
         </View>
+        )}
         <View style={{ marginTop: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 10 }}>
           <View style={{ flexShrink: 1 }}>
             <Text style={{ color: "#fff", fontSize: 40, fontWeight: "800", letterSpacing: -1 }} accessibilityLabel={`Time ${pad(now.getHours())}:${pad(now.getMinutes())}`}>
               {pad(now.getHours())}:{pad(now.getMinutes())}<Text style={{ fontSize: 22, color: C.gold }}>:{pad(now.getSeconds())}</Text>
             </Text>
-            <Text style={{ color: "#b9d3c9", fontSize: 13.5 }}>{WEEKDAYS[now.getDay()]}, {now.getDate()} {MONTHS[now.getMonth()]}</Text>
+            {!greeting && <Text style={{ color: "#b9d3c9", fontSize: 13.5 }}>{WEEKDAYS[now.getDay()]}, {now.getDate()} {MONTHS[now.getMonth()]}</Text>}
           </View>
           {!!today?.shiftName && (
             <View style={{ backgroundColor: "rgba(212,176,106,0.18)", borderWidth: 1, borderColor: "rgba(212,176,106,0.5)", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, flexShrink: 1 }}>
@@ -141,6 +145,23 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
           <Timeline today={today} now={now} todayIso={todayIso} />
         </View>
       )}
+
+      <ConfirmDialog
+        visible={confirmOut && !!open}
+        icon="log-out-outline"
+        title="Check out now?"
+        message={sessions.length > 1 || rules.multipleSessions ? "This ends your current session." : "This ends your working day."}
+        details={open ? [
+          { icon: "log-in-outline", label: "Checked in", value: hhmm(open.checkIn) },
+          { icon: "hourglass-outline", label: "Worked", value: hoursText(worked) },
+          { icon: "time-outline", label: "Now", value: `${pad(now.getHours())}:${pad(now.getMinutes())}` },
+        ] : []}
+        confirmLabel="Check out"
+        confirmIcon="log-out-outline"
+        cancelLabel="Not now"
+        onCancel={() => setConfirmOut(false)}
+        onConfirm={() => { setConfirmOut(false); punch("out"); }}
+      />
     </View>
   );
 }

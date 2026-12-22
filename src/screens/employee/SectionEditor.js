@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Alert } from "../../components/AlertHost";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, C, Card, ErrorBox, Field, Loading, s, Tap } from "../../components/ui";
 import { readKey, sectionApis, toFormRecord } from "./empApi";

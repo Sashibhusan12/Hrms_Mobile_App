@@ -41,8 +41,9 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: C.bg },
         animation: "shift",
       }}>
-      <Tabs.Screen name="home" options={{ title: "Home", tabBarIcon: icon("home"), headerShown: false }} />
+      {/* Employees and managers: Attendance comes first (and opens first), then Home. */}
       <Tabs.Screen name="attendance" options={{ title: "Attendance", tabBarIcon: icon("time"), headerShown: false, ...only(staff) }} />
+      <Tabs.Screen name="home" options={{ title: "Home", tabBarIcon: icon("home"), headerShown: false }} />
       <Tabs.Screen name="leave" options={{ title: "Leave", tabBarIcon: icon("calendar"), headerShown: false, ...only(staff) }} />
       <Tabs.Screen name="holidays" options={{ title: "Holidays", tabBarIcon: icon("sunny"), headerShown: false, ...only(staff) }} />
       <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: icon("person-circle"), headerShown: false, ...only(staff) }} />

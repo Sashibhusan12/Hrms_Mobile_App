@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Alert, Share, Text, View } from "react-native";
+import { Share, Text, View } from "react-native";
+import { Alert } from "../../src/components/AlertHost";
 import { Ionicons } from "@expo/vector-icons";
 import { get, post, put } from "../../src/lib/api";
 import { Badge, Button, C, Card, Empty, ErrorBox, Field, Loading, Screen, s, SwitchRow, useLoad } from "../../src/components/ui";

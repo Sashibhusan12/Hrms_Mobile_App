@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Alert } from "../../components/AlertHost";
 import { useNavigation } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Badge, Button, C, Card, Empty, ErrorBox, Field, Loading, s, SwitchRow, Tap, useLoad } from "../../components/ui";

@@ -1,8 +1,7 @@
 import React from "react";
-import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { api, ApiError, get } from "../../src/lib/api";
 import { useSession } from "../../src/lib/session";
@@ -10,67 +9,14 @@ import { openPath } from "../../src/lib/menus";
 import { formatDate, formatMinutes, formatRange, fromIso, money, monthName, plural, STATUS } from "../../src/lib/format";
 import { useRole } from "../../src/lib/leaveProfileApi";
 import TodayCard from "../../src/components/TodayCard";
-import { Avatar } from "../../src/screens/employee/profile/ProfileView";
-import { Badge, C, Card, Empty, ErrorBox, GRADIENT, Loading, Screen, s, useLoad, Tap } from "../../src/components/ui";
+import Hero, { companyNow, greetingFor, SlimHero } from "../../src/components/GreetingHero";
+import { Badge, C, Card, Empty, ErrorBox, Loading, Screen, s, useLoad, Tap } from "../../src/components/ui";
 
 /**
  * Home is the dashboard for the person's role, like the website:
  * SuperAdmin → the platform; Admin and HR → the company, plus their own day if their login is an employee;
  * Manager → their day and their team; Employee → their day.
  */
-
-/** The evergreen band at the top of Home: greeting, role line, today's date and the bell. */
-function Hero({ hello, first, line, unread, now, photoUrl, name, employee }) {
-  const insets = useSafeAreaInsets();
-  const today = now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
-  return (
-    <LinearGradient colors={GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingTop: insets.top + 14, paddingHorizontal: 20, paddingBottom: 46, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <View style={{ width: 34, height: 34, borderRadius: 10, borderWidth: 1.5, borderColor: C.gold, alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-            <Image source={require("../../assets/mark.png")} style={{ width: 24, height: 24 }} resizeMode="contain" />
-          </View>
-          <Text style={{ color: "#d8e8e1", fontWeight: "700", letterSpacing: 1.2, fontSize: 13 }}>STAFFIQUE</Text>
-        </View>
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          {/* Employees and managers have no Menu or Alerts tab: the grid opens the menu, the bell the notifications. */}
-          {employee && (
-            <Tap onPress={() => router.navigate("/(tabs)/menu")} scale={0.9} style={hs.heroBtn} accessibilityRole="button" accessibilityLabel="All pages">
-              <Ionicons name="grid-outline" size={21} color="#fff" />
-            </Tap>
-          )}
-          <Bell count={unread} employee={employee} />
-        </View>
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        {(!!photoUrl || employee) && (
-          <Tap onPress={employee ? () => router.navigate("/(tabs)/profile") : undefined} disabled={!employee} scale={0.95} style={{ marginRight: 14 }} accessibilityLabel="My profile">
-            <Avatar key={photoUrl || "none"} url={photoUrl} name={name} size={56} />
-          </Tap>
-        )}
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: "#a9c7bb", fontSize: 13.5, marginBottom: 4 }}>{today}</Text>
-          <Text style={{ color: "#fff", fontSize: 27, fontWeight: "800", letterSpacing: -0.4 }}>{hello}{first ? `, ${first}` : ""}</Text>
-        </View>
-      </View>
-      {!!line && <Text style={{ color: "#cfe3db", fontSize: 14.5, marginTop: 4 }}>{line}</Text>}
-      <View style={{ width: 36, height: 3, borderRadius: 2, backgroundColor: C.gold, marginTop: 14 }} />
-    </LinearGradient>
-  );
-}
-
-function Bell({ count, employee }) {
-  return (
-    <Tap onPress={() => (employee ? router.push("/notifications") : router.navigate("/alerts"))} scale={0.9} style={hs.heroBtn} accessibilityLabel={`Notifications, ${count} unread`}>
-      <Ionicons name="notifications-outline" size={22} color="#fff" />
-      {count > 0 && (
-        <View style={{ position: "absolute", right: 4, top: 2, backgroundColor: "#e5484d", borderRadius: 10, minWidth: 18, paddingHorizontal: 4, alignItems: "center" }}>
-          <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700" }}>{count > 99 ? "99+" : count}</Text>
-        </View>
-      )}
-    </Tap>
-  );
-}
 
 const Heading = ({ children }) => <Text style={[s.body, { fontWeight: "700", marginBottom: 8 }]}>{children}</Text>;
 
@@ -309,7 +255,7 @@ function Waiting({ ess }) {
 }
 
 /** The person's own day: shortcuts, check in, the month, leave, pay, holidays and recent requests. */
-function MyDay({ ess, month }) {
+function MyDay({ ess, month, showToday = true }) {
   const { can } = useSession();
   return (
     <>
@@ -323,7 +269,7 @@ function MyDay({ ess, month }) {
           </View>
         </Tap>
       )}
-      <TodayCard today={ess.today} />
+      {showToday && <TodayCard today={ess.today} />}
       <WeekGlance ess={ess} />
       <Waiting ess={ess} />
       <MonthGlance month={month} />
@@ -351,7 +297,6 @@ function MyDay({ ess, month }) {
 }
 
 const hs = StyleSheet.create({
-  heroBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" },
   mini: { backgroundColor: C.card, borderRadius: 16, padding: 12, borderWidth: 1, borderColor: C.line },
   miniValue: { fontSize: 19, fontWeight: "800", color: C.ink, marginTop: 4, letterSpacing: -0.3 },
   actions: { flexDirection: "row", flexWrap: "wrap", backgroundColor: C.card, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 4, marginBottom: 14, elevation: 4, shadowColor: "#0b2e26", shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
@@ -469,12 +414,6 @@ function PlatformSummary({ dash, tenants }) {
   );
 }
 
-/** "2026-12-21T13:22:18" (company time, no zone) → a Date with those numbers; the phone clock when missing. */
-function companyNow(serverNow) {
-  const m = String(serverNow || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : new Date();
-}
-
 /** The employee dashboard, or null when this login is not linked to an employee. */
 const essOrNull = () => api.dashboard().catch((e) => { if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null; throw e; });
 
@@ -501,17 +440,19 @@ export default function Home() {
 
   // Greeting and date by company time (the server's clock in today's attendance); the phone clock only as a fallback.
   const now = companyNow(data?.ess?.today?.serverNow);
-  const hour = now.getHours();
-  const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const hello = greetingFor(now);
   const first = (data?.ess?.employee?.fullName || user?.name || "").split(" ")[0];
   const emp = data?.ess?.employee;
   const company = role === 2 || role === 3;
 
   return (
     <Screen onRefresh={reload} refreshing={loading && !!data}
-      header={<Hero hello={hello} first={first} unread={data?.unread || 0} now={now} employee={isEmployee}
-        photoUrl={data?.ess?.photoUrl} name={emp?.fullName || user?.name}
-        line={emp ? [emp.designationName, emp.departmentName].filter(Boolean).join(", ") : role === 1 ? "Platform overview" : company ? "Company overview" : ""} />}>
+      header={isEmployee
+        // Employees and managers: the greeting and Check in are on the Attendance tab, so Home keeps a slim bar.
+        ? <SlimHero title="Home" subtitle={now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })} unread={data?.unread || 0} employee />
+        : <Hero hello={hello} first={first} unread={data?.unread || 0} now={now} employee={isEmployee}
+          photoUrl={data?.ess?.photoUrl} name={emp?.fullName || user?.name}
+          line={emp ? [emp.designationName, emp.departmentName].filter(Boolean).join(", ") : role === 1 ? "Platform overview" : company ? "Company overview" : ""} />}>
       <View style={{ marginTop: -40 }} />
       {!!error && <ErrorBox message={error} onRetry={reload} />}
       {loading && !data && <Loading />}
@@ -524,7 +465,7 @@ export default function Home() {
       )}
       {data && role !== 1 && !company && (
         <>
-          <MyDay ess={data.ess} month={data.month} />
+          <MyDay ess={data.ess} month={data.month} showToday={false} />
           {data.team && <TeamSummary team={data.team} />}
         </>
       )}

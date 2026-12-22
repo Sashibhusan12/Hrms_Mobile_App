@@ -3,7 +3,8 @@
  * Same calls as the website's MailServerForm, TemplatesPanel and EmailLog with platformMailApi.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Alert } from "../../components/AlertHost";
 import { get, post, put } from "../../lib/api";
 import { useSession } from "../../lib/session";
 import { Badge, Button, C, Card, Empty, ErrorBox, Field, Loading, s, SwitchRow, useLoad } from "../../components/ui";

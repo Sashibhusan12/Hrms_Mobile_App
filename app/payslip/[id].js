@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useState } from "react";
-import { Alert, Text } from "react-native";
+import { Text } from "react-native";
+import { Alert } from "../../src/components/AlertHost";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";

@@ -16,5 +16,8 @@ export default function Start() {
       </LinearGradient>
     );
   }
-  return <Redirect href={user ? "/home" : "/login"} />;
+  if (!user) return <Redirect href="/login" />;
+  // Employees and managers start on Attendance (check in first); everyone else on Home.
+  const staff = Number(user.role) === 4 || Number(user.role) === 5;
+  return <Redirect href={staff ? "/attendance" : "/home"} />;
 }

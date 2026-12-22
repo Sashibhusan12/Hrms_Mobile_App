@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Alert } from "../../src/components/AlertHost";
 import { get, post, put } from "../../src/lib/api";
 import { Button, Card, ErrorBox, Field, Loading, Screen, s, useLoad } from "../../src/components/ui";
 import { Choice, Dirty, Hero, Notice, Result, SecretField } from "../../src/screens/platform/common";

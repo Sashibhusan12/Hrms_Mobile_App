@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Alert, Image, Linking, Text, View } from "react-native";
+import { Image, Linking, Text, View } from "react-native";
+import { Alert } from "../../src/components/AlertHost";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { formatDate } from "../../src/lib/format";

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { Alert, Image, Linking, Text, View } from "react-native";
+import { Image, Linking, Text, View } from "react-native";
+import { Alert } from "../../src/components/AlertHost";
 import { router } from "expo-router";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";

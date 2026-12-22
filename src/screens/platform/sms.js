@@ -2,7 +2,8 @@
  * Platform SMS (website: /app/superadmin/sms-settings → PlatformSmsSettings): account, messages, SMS log.
  */
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Alert } from "../../components/AlertHost";
 import { get, post, put } from "../../lib/api";
 import { Badge, Button, C, Card, Empty, ErrorBox, Field, Loading, s, SwitchRow, useLoad } from "../../components/ui";
 import { Chips, usePaged } from "../../components/kit";

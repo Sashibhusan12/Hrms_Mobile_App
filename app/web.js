@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, BackHandler, Linking, Text, View } from "react-native";
+import { BackHandler, Linking, Text, View } from "react-native";
+import { Alert } from "../src/components/AlertHost";
 import { WebView } from "react-native-webview";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";

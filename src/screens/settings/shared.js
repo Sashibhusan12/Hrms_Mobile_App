@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { Alert } from "../../components/AlertHost";
 import { Ionicons } from "@expo/vector-icons";
 import { WebView } from "react-native-webview";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";

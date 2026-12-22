@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Alert, Linking, Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
+import { Alert } from "../../src/components/AlertHost";
 import { useLocalSearchParams } from "expo-router";
 import { get, post } from "../../src/lib/api";
 import { formatDate } from "../../src/lib/format";

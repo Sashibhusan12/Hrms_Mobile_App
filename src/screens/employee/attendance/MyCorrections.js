@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
+import { Alert } from "../../../components/AlertHost";
 import { attendanceApi } from "../../../lib/attendanceApi";
 import { Badge, Button, C, Card, Empty, ErrorBox, s } from "../../../components/ui";
 import { Chips, usePaged } from "../../../components/kit";

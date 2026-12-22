@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Alert } from "../../../components/AlertHost";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,6 +9,9 @@ import { monthName } from "../../../lib/format";
 import { C, Card, ErrorBox, Loading, Screen, Tap, useLoad } from "../../../components/ui";
 import { Chips } from "../../../components/kit";
 import TodayHero from "./TodayHero";
+import { companyNow, greetingFor } from "../../../components/GreetingHero";
+import { api } from "../../../lib/api";
+import { useSession } from "../../../lib/session";
 import { MonthCalendar, MonthChips } from "./MonthView";
 import HistoryList from "./HistoryList";
 import DaySheet from "./DaySheet";
@@ -35,6 +39,13 @@ export default function AttendanceScreen({ inTab = false }) {
   const [exporting, setExporting] = useState(false);
 
   const today = useLoad(() => attendanceApi.today(), []);
+  // On the tab the header greets the person like Home: photo, name, role line and the bell.
+  const { user } = useSession();
+  const who = useLoad(async () => {
+    if (!inTab) return null;
+    const [ess, unread] = await Promise.all([api.dashboard().catch(() => null), api.unreadCount().then((u) => u?.unreadCount || 0).catch(() => 0)]);
+    return { ess, unread };
+  }, [inTab]);
   const settings = useLoad(() => attendanceApi.settings().catch(() => null), []);
   const month = useLoad(() => attendanceApi.month(ym.y, ym.m), [ym.y, ym.m]);
 
@@ -73,7 +84,7 @@ export default function AttendanceScreen({ inTab = false }) {
   return (
     <Screen onRefresh={reloadAll} refreshing={today.loading && !!today.data}
       header={<TodayHero today={today.data} error={today.error} onReload={reloadAll} onExport={() => setExporting(true)}
-        title={inTab ? "Attendance" : ""} topInset={inTab ? insets.top : 0} />}>
+        title={inTab ? "Attendance" : ""} topInset={inTab ? insets.top : 0} greeting={inTab ? greeting(today.data, who.data, user) : null} />}>
 
       {canReview && (
         <Tap onPress={() => router.push("/attendance-review")} accessibilityRole="button" scale={0.98}
@@ -115,3 +126,14 @@ export default function AttendanceScreen({ inTab = false }) {
 }
 
 const navBtn = { width: 42, height: 42, borderRadius: 21, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" };
+
+/** Props for the greeting header (same as Home). */
+function greeting(today, who, user) {
+  const now = companyNow(today?.serverNow);
+  const emp = who?.ess?.employee;
+  const name = emp?.fullName || user?.name || "";
+  return {
+    hello: greetingFor(now), first: name.split(" ")[0], now, employee: true, unread: who?.unread || 0,
+    photoUrl: who?.ess?.photoUrl, name, line: emp ? [emp.designationName, emp.departmentName].filter(Boolean).join(", ") : "",
+  };
+}

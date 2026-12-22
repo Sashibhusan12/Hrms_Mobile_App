@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Alert } from "../src/components/AlertHost";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { api, del, get, post, put } from "../src/lib/api";
 import { useSession } from "../src/lib/session";
