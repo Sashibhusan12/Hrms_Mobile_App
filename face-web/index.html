@@ -30,6 +30,20 @@
     return ready;
   }
 
+  // Shape numbers used by the app's "is this a real person?" check (68-point landmarks).
+  //  yaw:   where the nose tip sits between the outer eye corners (0.5 = straight). A real head turn moves it;
+  //         tilting a flat photo squeezes the picture evenly, so on a photo it hardly changes.
+  //  mouth: mouth width / eye distance; grows when the person smiles. A photo cannot smile.
+  //  eyes:  how open the eyes are (eye height / eye width, both eyes).
+  function metricsOf(p, box) {
+    var d = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
+    var eyeL = p[36], eyeR = p[45], nose = p[30];
+    var span = d(eyeL, eyeR) || 1;
+    var t = ((nose.x - eyeL.x) * (eyeR.x - eyeL.x) + (nose.y - eyeL.y) * (eyeR.y - eyeL.y)) / (span * span);
+    var ear = function (a) { return (d(p[a + 1], p[a + 5]) + d(p[a + 2], p[a + 4])) / (2 * (d(p[a], p[a + 3]) || 1)); };
+    return { yaw: t, mouth: d(p[48], p[54]) / span, eyes: (ear(36) + ear(42)) / 2, box: { x: box.x, y: box.y, w: box.width, h: box.height } };
+  }
+
   window.measureFace = async function (id, base64) {
     try {
       await load();
@@ -55,7 +69,7 @@
       small.width = Math.round(canvas.width * s2);
       small.height = Math.round(canvas.height * s2);
       small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
-      send({ id: id, descriptor: Array.from(faces[0].descriptor), photo: small.toDataURL("image/jpeg", 0.8) });
+      send({ id: id, descriptor: Array.from(faces[0].descriptor), photo: small.toDataURL("image/jpeg", 0.8), metrics: metricsOf(faces[0].landmarks.positions, box) });
     } catch (e) {
       send({ id: id, error: "The face check couldn't run on this phone. " + (e && e.message ? e.message : "") });
     }

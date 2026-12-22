@@ -4,7 +4,8 @@ import { WebView } from "react-native-webview";
 
 /**
  * A hidden page, packed inside the app, that measures a face with the same library and models as the website.
- * measure(base64Jpeg) → { descriptor: number[128], photo: dataURL } or throws with a message for the person.
+ * measure(base64Jpeg) → { descriptor: number[128], photo: dataURL, metrics: { yaw, mouth, eyes, box } }
+ * or throws with a message for the person.
  */
 const FaceMeasurer = forwardRef(function FaceMeasurer({ onReady }, ref) {
   const web = useRef(null);
@@ -29,7 +30,7 @@ const FaceMeasurer = forwardRef(function FaceMeasurer({ onReady }, ref) {
     clearTimeout(w.timer);
     waiting.current.delete(msg.id);
     if (msg.error) w.reject(new Error(msg.error));
-    else w.resolve({ descriptor: msg.descriptor, photo: msg.photo });
+    else w.resolve({ descriptor: msg.descriptor, photo: msg.photo, metrics: msg.metrics || null });
   };
 
   return (

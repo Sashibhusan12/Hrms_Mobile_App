@@ -22,13 +22,13 @@ export default function RootLayout() {
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="server" options={{ title: "Server address" }} />
-        <Stack.Screen name="checkin" options={{ title: "Check in" }} />
+        <Stack.Screen name="checkin" options={{ title: "Check in", headerShown: false }} />
         <Stack.Screen name="apply-leave" options={{ title: "Apply for leave" }} />
         <Stack.Screen name="payslip/[id]" options={{ title: "Payslip" }} />
         <Stack.Screen name="assistant" options={{ title: "HR Assistant" }} />
         <Stack.Screen name="team" options={{ title: "My team" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications", headerShown: false }} />
-        <Stack.Screen name="announcements" options={{ title: "Announcements" }} />
+        <Stack.Screen name="announcements" options={{ title: "Announcements", headerShown: false }} />
         <Stack.Screen name="my-profile" options={{ title: "My profile" }} />
         <Stack.Screen name="my-attendance" options={{ title: "My attendance" }} />
         <Stack.Screen name="attendance-review" options={{ title: "Attendance review" }} />

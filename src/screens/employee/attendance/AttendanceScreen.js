@@ -6,8 +6,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { attendanceApi } from "../../../lib/attendanceApi";
 import { monthName } from "../../../lib/format";
-import { C, Card, ErrorBox, Loading, Screen, Tap, useLoad } from "../../../components/ui";
-import { Chips } from "../../../components/kit";
+import { LinearGradient } from "expo-linear-gradient";
+import { C, Card, ErrorBox, GOLD, GRADIENT, Loading, Screen, Tap, useLoad } from "../../../components/ui";
 import TodayHero from "./TodayHero";
 import { companyNow, greetingFor } from "../../../components/GreetingHero";
 import { api } from "../../../lib/api";
@@ -15,7 +15,7 @@ import { useSession } from "../../../lib/session";
 import { openPath } from "../../../lib/menus";
 import { Dialog } from "../../../components/ConfirmDialog";
 import MonthYearSheet from "./MonthYearSheet";
-import { MonthCalendar, MonthChips } from "./MonthView";
+import { cardShadow, MonthCalendar, MonthChips } from "./MonthView";
 import HistoryList from "./HistoryList";
 import DaySheet from "./DaySheet";
 import CorrectionSheet from "./CorrectionSheet";
@@ -104,32 +104,46 @@ export default function AttendanceScreen({ inTab = false }) {
       {inTab && <QuickLinks />}
 
       {canReview && (
-        <Tap onPress={() => router.push("/attendance-review")} accessibilityRole="button" scale={0.98}
-          style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.goldSoft, borderRadius: 16, padding: 14, marginBottom: 14 }}>
-          <Ionicons name="checkmark-done-outline" size={22} color={C.goldDeep} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: "800", color: C.ink, fontSize: 15 }}>Review attendance</Text>
-            <Text style={{ fontSize: 13, color: C.ink2 }}>Correction requests and missed check-outs</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={C.goldDeep} />
+        <Tap onPress={() => router.push("/attendance-review")} accessibilityRole="button" scale={0.98} style={{ marginBottom: 14 }}>
+          <LinearGradient colors={[GOLD[0], "#ecd08e"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+            style={[{ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: "rgba(162,125,52,0.35)" }, cardShadow]}>
+            <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.7)", alignItems: "center", justifyContent: "center" }}>
+              <Ionicons name="checkmark-done" size={22} color={C.goldDeep} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: "800", color: C.brand, fontSize: 15.5 }}>Review attendance</Text>
+              <Text style={{ fontSize: 12.5, color: "#5b4a22" }}>Correction requests and missed check-outs</Text>
+            </View>
+            <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" }}>
+              <Ionicons name="chevron-forward" size={16} color={C.goldLight} />
+            </View>
+          </LinearGradient>
         </Tap>
       )}
 
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-        <Tap onPress={() => move(-1)} disabled={atMin} hitSlop={10} accessibilityLabel="Previous month" style={[navBtn, atMin && { opacity: 0.35 }]}><Ionicons name="chevron-back" size={22} color={C.brand} /></Tap>
-        {/* Tap the month to jump to any month or year. */}
-        <Tap onPress={() => setJump(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`${monthName(ym.y, ym.m)}, choose month and year`}
-          style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, backgroundColor: C.goldSoft, borderWidth: 1, borderColor: "rgba(212,176,106,0.45)" }}>
-          <Ionicons name="calendar" size={16} color={C.goldDeep} style={{ marginRight: 7 }} />
-          <Text style={{ fontSize: 16.5, fontWeight: "800", color: C.ink }}>{monthName(ym.y, ym.m)}</Text>
-          <Ionicons name="chevron-down" size={16} color={C.goldDeep} style={{ marginLeft: 5 }} />
-        </Tap>
-        <Tap onPress={() => move(1)} disabled={atMax} hitSlop={10} accessibilityLabel="Next month" style={[navBtn, atMax && { opacity: 0.35 }]}><Ionicons name="chevron-forward" size={22} color={C.brand} /></Tap>
-      </View>
+      {/* Month bar: ‹ month › on a dark card; tap the month to jump to any month or year. */}
+      <LinearGradient colors={GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[navCard, cardShadow]}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Tap onPress={() => move(-1)} disabled={atMin} hitSlop={10} accessibilityLabel="Previous month" style={[navBtn, atMin && { opacity: 0.35 }]}><Ionicons name="chevron-back" size={20} color={C.goldLight} /></Tap>
+          <Tap onPress={() => setJump(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`${monthName(ym.y, ym.m)}, choose month and year`} scale={0.97}
+            style={{ flex: 1, alignItems: "center", paddingVertical: 2 }}>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <Text style={{ fontSize: 19, fontWeight: "800", color: "#fff" }}>{monthName(ym.y, ym.m)}</Text>
+              <Ionicons name="chevron-down" size={16} color={C.gold} style={{ marginLeft: 5 }} />
+            </View>
+            <Text style={{ fontSize: 11.5, color: "#b9d3c9", marginTop: 1 }}>
+              {ymKey(ym) === ymKey(current) ? "This month" : futureMonth ? "Upcoming month" : "Past month"} · tap to change
+            </Text>
+          </Tap>
+          <Tap onPress={() => move(1)} disabled={atMax} hitSlop={10} accessibilityLabel="Next month" style={[navBtn, atMax && { opacity: 0.35 }]}><Ionicons name="chevron-forward" size={20} color={C.goldLight} /></Tap>
+        </View>
+        <View style={{ height: 3, width: 44, borderRadius: 2, backgroundColor: C.gold, alignSelf: "center", marginTop: 10 }} />
+      </LinearGradient>
       {ymKey(ym) !== ymKey(current) && (
-        <Tap onPress={() => setYm(current)} hitSlop={6} accessibilityRole="button" style={{ alignSelf: "center", marginTop: -4, marginBottom: 10, flexDirection: "row", alignItems: "center" }}>
-          <Ionicons name="return-down-back" size={15} color={C.accent} />
-          <Text style={{ color: C.accent, fontWeight: "700", marginLeft: 5 }}>Back to this month</Text>
+        <Tap onPress={() => setYm(current)} hitSlop={6} accessibilityRole="button"
+          style={{ alignSelf: "center", marginTop: -8, marginBottom: 12, flexDirection: "row", alignItems: "center", backgroundColor: C.accentSoft, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 }}>
+          <Ionicons name="return-down-back" size={14} color={C.accent} />
+          <Text style={{ color: C.accent, fontWeight: "700", marginLeft: 5, fontSize: 13 }}>Back to this month</Text>
         </Tap>
       )}
 
@@ -137,8 +151,17 @@ export default function AttendanceScreen({ inTab = false }) {
       {month.loading && !month.data && <Loading />}
       {month.data && <MonthChips month={month.data} />}
 
-      {!futureMonth && <Chips options={[["calendar", "Calendar"], ["list", "List"]]} value={view} onChange={setView} />}
-      <Card>
+      <Card style={[cardShadow, { borderRadius: 20 }]}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 14, gap: 10 }}>
+          <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: C.goldSoft, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name={view === "calendar" ? "calendar" : "list"} size={18} color={C.goldDeep} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 16, fontWeight: "800", color: C.ink }}>{view === "calendar" ? "Calendar" : "Day by day"}</Text>
+            <Text style={{ fontSize: 12, color: C.ink2 }}>{futureMonth ? "Holidays ahead" : "Tap a day for details"}</Text>
+          </View>
+          {!futureMonth && <Segment value={view} onChange={setView} />}
+        </View>
         {view === "calendar"
           ? (month.data ? <MonthCalendar month={month.data} todayIso={todayIso} onPick={setOpenDay} onHoliday={setHoliday} /> : null)
           : <HistoryList from={from} to={to} reloadKey={reloadKey} onOpenDay={setOpenDay} />}
@@ -212,7 +235,27 @@ function QuickLinks() {
   );
 }
 
-const navBtn = { width: 42, height: 42, borderRadius: 21, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" };
+const navBtn = { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.1)", borderWidth: 1, borderColor: "rgba(212,176,106,0.45)", alignItems: "center", justifyContent: "center" };
+const navCard = { borderRadius: 20, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, marginBottom: 14 };
+
+/** Calendar / List switch: two icons in a pill, the chosen one raised. */
+function Segment({ value, onChange }) {
+  const opts = [["calendar", "calendar-outline", "Calendar"], ["list", "list-outline", "List"]];
+  return (
+    <View style={{ flexDirection: "row", backgroundColor: C.graySoft, borderRadius: 12, padding: 3 }}>
+      {opts.map(([k, icon, label]) => {
+        const on = value === k;
+        return (
+          <Tap key={k} onPress={() => onChange(k)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={label} hitSlop={4} scale={0.94}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: on ? C.brand : "transparent" }}>
+            <Ionicons name={icon} size={15} color={on ? C.goldLight : C.ink2} />
+            <Text style={{ fontSize: 12.5, fontWeight: "700", color: on ? "#fff" : C.ink2 }}>{label}</Text>
+          </Tap>
+        );
+      })}
+    </View>
+  );
+}
 
 /** Props for the greeting header (same as Home). */
 function greeting(today, who, user) {

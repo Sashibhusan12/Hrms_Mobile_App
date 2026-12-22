@@ -8,10 +8,22 @@ import { clockText, dayLabel, hhmm, hoursText, isoDay, liveMinutes, liveSeconds,
 import { findPosition, punchRules, sendPunch } from "./punch";
 import { GreetingTop, HeroButton } from "../../../components/GreetingHero";
 import ConfirmDialog from "../../../components/ConfirmDialog";
+import ProgressRing from "../../../components/ProgressRing";
 
 const pad = (n) => String(n).padStart(2, "0");
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const shadow = { shadowColor: "#0b2e26", shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3 };
+
+/** Shift length in minutes from "09:00"–"18:00" (over midnight works too); 9 hours when unknown. */
+function shiftMinutes(today) {
+  const a = hhmm(today?.shiftStart), b = hhmm(today?.shiftEnd);
+  if (a === "—" || b === "—") return 540;
+  const m = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+  let d = m(b) - m(a);
+  if (d <= 0) d += 1440;
+  return d > 0 ? d : 540;
+}
 
 /**
  * Top of the Attendance screen: the company-time clock, today's status, the big Check in / Check out
@@ -34,6 +46,10 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
   const sinceOpen = wallDate(today?.runningSince || open?.checkIn);
   const sessionSecs = sinceOpen ? Math.max(0, (now - sinceOpen) / 1000) : 0;
   const todayIso = isoDay(today?.serverNow) || isoDay(today?.date);
+  const shift = shiftMinutes(today);
+  const progress = Math.min(1, worked / shift);
+  const pct = Math.round(progress * 100);
+  const left = Math.max(0, shift - worked);
 
   const punch = async (kind) => {
     setProblem("");
@@ -100,7 +116,7 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
         </View>
       </LinearGradient>
 
-      <View style={[s.card, { marginHorizontal: 16, marginTop: -50, borderRadius: 24, alignItems: "center", paddingTop: 20 }]}>
+      <View style={[s.card, shadow, { marginHorizontal: 16, marginTop: -50, borderRadius: 26, alignItems: "center", paddingTop: 20 }]}>
         {!!error && !today && <View style={{ alignSelf: "stretch" }}><ErrorBox message={error} onRetry={onReload} /></View>}
         {!today && !error && <ActivityIndicator color={C.accent} style={{ marginVertical: 30 }} />}
         {today && (
@@ -111,7 +127,9 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
             </View>
 
             {canPress ? (
-              <View style={{ marginTop: 18, width: 172, height: 172, borderRadius: 86, borderWidth: 7, borderColor: open ? C.gold : C.goldSoft, alignItems: "center", justifyContent: "center" }}>
+              <View style={{ marginTop: 16, alignItems: "center", justifyContent: "center" }}>
+                {open && <Glow />}
+                <ProgressRing size={190} stroke={10} value={progress} colors={open ? [GOLD[0], GOLD[2]] : ["#3fb58a", "#145040"]} track={open ? C.goldSoft : "#e8efe9"}>
                 <Tap onPress={press} disabled={!!busy} accessibilityRole="button" accessibilityLabel={btn[0]} scale={0.95}>
                   <LinearGradient colors={open ? [GOLD[1], GOLD[2]] : ["#2a8a69", "#0f3b35"]} start={{ x: 0.2, y: 0.1 }} end={{ x: 0.9, y: 1 }}
                     style={{ width: 150, height: 150, borderRadius: 75, alignItems: "center", justifyContent: "center", gap: 4 }}>
@@ -124,6 +142,14 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
                     )}
                   </LinearGradient>
                 </Tap>
+                </ProgressRing>
+                {/* How far into the shift: the ring above fills as the hours go by. */}
+                <View style={st.goal}>
+                  <Ionicons name={pct >= 100 ? "trophy" : "flag"} size={13} color={pct >= 100 ? C.goldDeep : C.accent} />
+                  <Text style={st.goalText}>
+                    {pct >= 100 ? "Shift hours complete" : worked > 0 ? `${pct}% of your ${hoursText(shift)} shift · ${hoursText(left)} to go` : `Today's goal: ${hoursText(shift)}`}
+                  </Text>
+                </View>
               </View>
             ) : (
               <Text style={[s.muted, { marginTop: 16, textAlign: "center" }]}>
@@ -143,18 +169,25 @@ export default function TodayHero({ today, error, onReload, onExport, title, top
               </View>
             )}
 
-            <View style={{ flexDirection: "row", alignSelf: "stretch", marginTop: 18 }}>
-              <Stat value={open ? clockText(workedSecs) : hoursText(worked)} label="Worked today" color={open ? C.accent : C.ink} />
-              <Stat value={String(sessions.length)} label="Sessions" border />
-              <Stat value={today.lateMinutes ? `${today.lateMinutes}m` : "—"} label="Late" color={today.lateMinutes ? C.amber : C.ink} />
+            <View style={{ flexDirection: "row", alignSelf: "stretch", marginTop: 16, gap: 8 }}>
+              <Stat icon="hourglass" value={open ? clockText(workedSecs) : hoursText(worked)} label="Worked today" tint={[C.greenSoft, C.accent]} />
+              <Stat icon="layers" value={String(sessions.length)} label="Sessions" tint={[C.blueSoft, C.blue]} />
+              <Stat icon="alarm" value={today.lateMinutes ? `${today.lateMinutes}m` : "On time"} label="Late" tint={today.lateMinutes ? [C.amberSoft, C.amber] : [C.goldSoft, C.goldDeep]} />
             </View>
           </>
         )}
       </View>
 
       {today && (
-        <View style={[s.card, { marginHorizontal: 16 }]}>
-          <Text style={[s.cardTitle, { marginBottom: 10 }]}>Today's sessions</Text>
+        <View style={[s.card, shadow, { marginHorizontal: 16, borderRadius: 20 }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 14 }}>
+            <View style={st.headIcon}><Ionicons name="time" size={18} color={C.accent} /></View>
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={{ fontSize: 16, fontWeight: "800", color: C.ink }}>Today's sessions</Text>
+              <Text style={{ fontSize: 12, color: C.ink2 }}>{dayLabel(today.serverNow || today.date)}</Text>
+            </View>
+            <View style={st.countPill}><Text style={{ color: C.accent, fontWeight: "800", fontSize: 12.5 }}>{sessionCount(today)}</Text></View>
+          </View>
           <Timeline today={today} now={now} todayIso={todayIso} />
         </View>
       )}
@@ -204,14 +237,46 @@ const st = StyleSheet.create({
   runningLabel: { fontSize: 11.5, fontWeight: "800", color: "#15803d", letterSpacing: 1.2 },
   runningClock: { flex: 1, textAlign: "center", fontSize: 24, fontWeight: "800", color: C.brand, letterSpacing: 0.5, fontVariant: ["tabular-nums"] },
   runningSince: { fontSize: 12, color: C.ink2, fontWeight: "600" },
+  goal: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12, backgroundColor: C.bg, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
+  goalText: { fontSize: 12.5, fontWeight: "700", color: C.ink2, flexShrink: 1 },
+  headIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.greenSoft, alignItems: "center", justifyContent: "center" },
+  countPill: { minWidth: 30, height: 26, borderRadius: 13, paddingHorizontal: 9, backgroundColor: C.accentSoft, alignItems: "center", justifyContent: "center" },
 });
 
-const Stat = ({ value, label, color = C.ink, border }) => (
-  <View style={[{ flex: 1, alignItems: "center" }, border && { borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.line }]}>
-    <Text style={{ fontSize: 19, fontWeight: "800", color }}>{value}</Text>
-    <Text style={{ fontSize: 12, color: C.ink2 }}>{label}</Text>
+/** A small coloured tile: icon, number, label. */
+const Stat = ({ icon, value, label, tint }) => (
+  <View style={{ flex: 1, backgroundColor: tint[0], borderRadius: 16, paddingVertical: 11, paddingHorizontal: 8, alignItems: "center" }}>
+    <View style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: "rgba(255,255,255,0.75)", alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
+      <Ionicons name={icon} size={16} color={tint[1]} />
+    </View>
+    <Text style={{ fontSize: 16.5, fontWeight: "800", color: tint[1], fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+    <Text style={{ fontSize: 11.5, color: C.ink2, fontWeight: "600", marginTop: 1 }}>{label}</Text>
   </View>
 );
+
+/** Sessions shown in the list (the open one counts even before it is saved in `sessions`). */
+function sessionCount(today) {
+  const list = today.sessions || [];
+  const open = today.openSession;
+  return list.length + (open && !list.some((x) => x.sessionId === open.sessionId) ? 1 : 0);
+}
+
+/** A soft gold halo that breathes behind the ring while checked in. */
+function Glow() {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(a, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(a, { toValue: 0, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [a]);
+  return (
+    <Animated.View pointerEvents="none" style={{ position: "absolute", top: 0, width: 190, height: 190, borderRadius: 95, backgroundColor: "rgba(212,176,106,0.28)",
+      opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.9] }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 1.09] }) }] }} />
+  );
+}
 
 /** Today's sessions, oldest first. The open one ticks. */
 function Timeline({ today, now, todayIso }) {
