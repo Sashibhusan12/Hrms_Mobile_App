@@ -8,6 +8,8 @@ import AppLock from "../src/components/AppLock";
 import AlertHost from "../src/components/AlertHost";
 import PickerHost from "../src/components/PickerHost";
 import NotifyHost from "../src/components/NotifyHost";
+// Defines the background check when the app's code loads, so Android can run it while the app is closed.
+import "../src/lib/backgroundCheck";
 
 export default function RootLayout() {
   return (

@@ -9,6 +9,8 @@ import { useSession } from "../lib/session";
 import { openPath } from "../lib/menus";
 import { askNotifyPermission, lookOf, setupNotifications, showPhoneNotification } from "../lib/notify";
 import { pushActive, registerPush } from "../lib/push";
+import { isLocked, onLockChange } from "../lib/lockState";
+import { markSeen, newestOf, startBackgroundCheck } from "../lib/backgroundCheck";
 import { C, tap, Tap } from "./ui";
 
 const EVERY = 15000; // how often to look for something new
@@ -74,16 +76,31 @@ export default function NotifyHost() {
     return () => sub.remove();
   }, []);
 
+  // Signed in: Android also checks for new things every ~15 minutes while the app is closed.
+  useEffect(() => { if (token) startBackgroundCheck(); }, [token]);
+
   const recent = useRef(new Map()); // key → when it was last shown
+
   const announce = useCallback((item, { phone = true } = {}) => {
     const now = Date.now();
     // Chats: each new message may show, but not twice for one message (push and check arrive close together).
     if (now - (recent.current.get(item.key) || 0) < (item.kind === "chat" ? 20000 : SAME_FOR)) return;
     recent.current.set(item.key, now);
-    // With server push, the phone notification already came from the API.
+    // The phone notification always comes, locked or not (with server push, the API already sent it).
     if (phone && !pushActive()) showPhoneNotification({ title: item.title, body: item.body, data: item.data, channel: item.kind === "chat" ? "chat" : "alerts" });
-    if (AppState.currentState === "active") setQueue((q) => [...q.filter((x) => x.key !== item.key), item].slice(-5));
+    // The in-app banner: not on top of the fingerprint lock or the sign-in page (the phone one is enough there).
+    if (AppState.currentState === "active" && !isLocked() && here.current !== "/login") setQueue((q) => [...q.filter((x) => x.key !== item.key), item].slice(-5));
   }, []);
+
+  // Locked again: drop banners still waiting on screen.
+  useEffect(() => onLockChange((locked) => { if (locked) setQueue([]); }), []);
+
+  // Signed out: the old alerts leave the phone's notification list.
+  useEffect(() => {
+    if (token) return;
+    setQueue([]);
+    Notifications.dismissAllNotificationsAsync().catch(() => {});
+  }, [token]);
 
   // A server push while the app is open: show the banner at once (the phone only lists it).
   useEffect(() => {
@@ -112,6 +129,7 @@ export default function NotifyHost() {
       const r = await api.notifications(20).catch(() => null);
       if (!live || !r) return;
       const items = r.items || [];
+      markSeen({ notesAt: newestOf(items, "createdOn") });
       if (!seen.current.notes) { seen.current.notes = new Set(items.map((n) => n.notificationId)); return; }
       const fresh = items.filter((n) => !seen.current.notes.has(n.notificationId));
       fresh.forEach((n) => seen.current.notes.add(n.notificationId));
@@ -126,6 +144,7 @@ export default function NotifyHost() {
       const rows = await get("/Chat/conversations").catch(() => null);
       if (!live || !Array.isArray(rows)) return;
       const last = new Map(rows.map((c) => [c.conversationId, c.lastMessageOn || ""]));
+      markSeen({ chatsAt: newestOf(rows, "lastMessageOn") });
       if (!seen.current.chats) { seen.current.chats = last; return; }
       const before = seen.current.chats;
       seen.current.chats = last;

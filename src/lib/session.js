@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { DEFAULT_SERVER, api, cleanServer, setOnExpired, setServer, setToken } from "./api";
 import { allowedPaths, buildTree, groupMenus } from "./menus";
 import { unregisterPush } from "./push";
+import { stopBackgroundCheck } from "./backgroundCheck";
 
 /** The website address for pages that open inside the app. On a test PC the website runs on port 3000. */
 export function defaultWebsite(server) {
@@ -96,7 +97,7 @@ export function SessionProvider({ children }) {
   const websiteUrl = website || defaultWebsite(server);
   const can = useCallback((path) => menus.allowed.has((path || "").toLowerCase()), [menus.allowed]);
 
-  const value = useMemo(() => ({ ready, user, token, server, website: websiteUrl, websiteSaved: website, notice, menus, can, loadMenus, signIn, signInWithCode, signOut: async () => { await unregisterPush(); return clear(""); }, saveServer, saveWebsite }),
+  const value = useMemo(() => ({ ready, user, token, server, website: websiteUrl, websiteSaved: website, notice, menus, can, loadMenus, signIn, signInWithCode, signOut: async () => { await Promise.all([unregisterPush(), stopBackgroundCheck()]); return clear(""); }, saveServer, saveWebsite }),
     [ready, user, token, server, websiteUrl, website, notice, menus, can, loadMenus, signIn, signInWithCode, clear, saveServer, saveWebsite]);
   return <Session.Provider value={value}>{children}</Session.Provider>;
 }

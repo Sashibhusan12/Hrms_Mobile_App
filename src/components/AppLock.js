@@ -5,6 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "../lib/session";
 import { appLockOn, confirmFingerprint } from "../lib/fingerprint";
+import { setLocked } from "../lib/lockState";
 import { BrandLoader, C, GRADIENT, Tap } from "./ui";
 
 /** Back in the app after this long in the background: ask for the fingerprint again. */
@@ -24,6 +25,9 @@ export default function AppLock() {
   const started = useRef(false);
   const userRef = useRef(user);
   userRef.current = user;
+
+  // Tell the alerts to wait while the lock screen is up.
+  useEffect(() => { setLocked(state !== "open"); }, [state]);
 
   const unlock = useCallback(async () => {
     if (asking.current) return;
